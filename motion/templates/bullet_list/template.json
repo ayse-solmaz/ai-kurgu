@@ -1,0 +1,27 @@
+{
+  "id": "bullet_list",
+  "name": "Madde listesi",
+  "description": "Konuşmacı birkaç şeyi sıraladığında (ör. 'un, su ve tuz' veya 'tohumu ekeriz, sularız, güneşe koyarız') maddeleri ikonlarla tek tek beliren bir kartta gösterir.",
+  "layout": "card",
+  "duration": { "default": 4.2, "min": 3.0, "max": 6.0 },
+  "params": {
+    "title": { "type": "string", "required": true, "max": 32, "description": "Listenin kısa başlığı" },
+    "items": {
+      "type": "list", "required": true, "min": 2, "max": 4,
+      "item": {
+        "icon": { "type": "icon", "required": true, "description": "İngilizce ikon anahtar kelimesi" },
+        "text": { "type": "string", "required": true, "max": 30, "description": "Madde metni, kısa" }
+      }
+    },
+    "position": { "type": "enum", "values": ["top", "center", "bottom"], "default": "top" }
+  },
+  "example": {
+    "title": "Ekmek için gerekenler",
+    "items": [
+      { "icon": "baguette bread", "text": "Tam buğday unu" },
+      { "icon": "droplet", "text": "Ilık su" },
+      { "icon": "salt", "text": "Bir tutam tuz" }
+    ],
+    "position": "top"
+  }
+}

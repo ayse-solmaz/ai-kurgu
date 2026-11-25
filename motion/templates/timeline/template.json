@@ -1,0 +1,27 @@
+{
+  "id": "timeline",
+  "name": "Zaman çizelgesi",
+  "description": "Tarih, evrim veya zaman içindeki gelişim anlatıldığında (ör. 'önce taş fırınlar vardı, sonra kuzineler, bugün elektrikli fırınlar') noktaları dikey bir zaman çizgisinde sırayla gösteren tam ekran animasyon.",
+  "layout": "full",
+  "hide_captions": true,
+  "duration": { "default": 5.0, "min": 3.5, "max": 7.0 },
+  "params": {
+    "title": { "type": "string", "required": true, "max": 34 },
+    "points": {
+      "type": "list", "required": true, "min": 2, "max": 4,
+      "item": {
+        "when": { "type": "string", "required": true, "max": 18, "description": "Zaman etiketi, ör. '200 yıl önce'" },
+        "text": { "type": "string", "required": true, "max": 30, "description": "O noktada ne olduğu" },
+        "icon": { "type": "icon", "description": "İngilizce ikon anahtar kelimesi" }
+      }
+    }
+  },
+  "example": {
+    "title": "Fırının yolculuğu",
+    "points": [
+      { "when": "Eskiden", "text": "Taş fırında pişirilir", "icon": "brick" },
+      { "when": "Sonra", "text": "Kuzineler evlere girer", "icon": "fire" },
+      { "when": "Bugün", "text": "Elektrikli fırın kullanılır", "icon": "electric plug" }
+    ]
+  }
+}

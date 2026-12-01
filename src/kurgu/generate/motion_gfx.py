@@ -320,6 +320,14 @@ def fill_motions(project, tl, progress=None, ids: list[str] | None = None, only_
     out_dir = project.assets_dir / "motion"
     done, failed = [], {}
     todo = [m for m in tl.motions if ids is None or m.id in ids]
+    # ikonlar anlama göre seçilir (henüz 'set:ad' olarak seçilmemiş alanlar için; tek seferde)
+    try:
+        from .icon_picker import pick_icons
+
+        pick_icons(tl, tl.theme or "apple", motions=todo)
+        todo = [m for m in tl.motions if m in todo]  # ikonsuz kalamayan kartlar çıkarılmış olabilir
+    except Exception:
+        pass
     for k, m in enumerate(todo):
         if only_missing and m.asset and project.abs(m.asset).exists() and m.theme == tl.theme:
             continue

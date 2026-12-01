@@ -24,13 +24,6 @@ ICON_SETS: dict[str, str] = {
     "mdi": "Apache-2.0",
 }
 MONO_SETS = ["ph", "lucide", "tabler", "mdi"]  # sade (apple) tema: tek renk çizgi ikonlar
-MONO_SYNONYMS: dict[str, list[str]] = {
-    "microbe": ["bacteria", "virus"], "germ": ["bacteria"], "pathogen": ["virus"], "bacteria": ["virus"],
-    "lizard": ["turtle", "paw"], "reptile": ["turtle"], "dna": ["dna", "atom"], "rna": ["dna"], "mrna": ["dna", "syringe"], "vaccine": ["syringe"], "molecule": ["atom"],
-    "thinking face": ["lightbulb", "brain"], "ai": ["robot", "cpu", "brain"], "artificial intelligence": ["robot", "cpu"], "high voltage": ["lightning"], "fire": ["flame"],
-    "syringe": ["syringe", "vaccine"], "pill": ["pill", "medicine"], "factory": ["factory", "building"],
-    "test tube": ["flask", "test-tube"], "microscope": ["microscope", "flask"], "chart": ["chart-bar"],
-}
 API = "https://api.iconify.design"
 # marka logoları ticari markadır (OpenAI, Google, Apple...): animasyonlarda kullanılmaz
 _BRAND = re.compile(r"logo|brand|openai|google|apple|microsoft|meta|facebook|instagram|youtube|tiktok|twitter|github|android|windows|amazon|chatgpt")
@@ -108,15 +101,8 @@ def resolve(keyword_or_id: str | None, mono: bool = False) -> tuple[str, str | N
             return svg, k
     if ":" in k:
         k = k.split(":", 1)[1].replace("-", " ")
-    candidates = []
-    # kısa/çok anlamlı sözcükler ("ai" -> first-aid, moai) ve çizgi setlerde olmayan emoji adları için
-    # önce yakın anlamlılar denenir
-    for alt in MONO_SYNONYMS.get(k.lower(), []) if (mono or len(k) <= 3) else []:
-        candidates = search(alt, mono=mono)
-        if candidates:
-            break
-    if not candidates:
-        candidates = search(k, mono=mono)
+    # anlama uygun seçim icon_picker'da (LLM adaylar arasından seçer); burası yalnızca yedek arama
+    candidates = search(k, mono=mono)
     if not candidates and " " in k:  # çok kelimeliyse tek tek dene
         for part in sorted(k.split(), key=len, reverse=True):
             candidates = search(part, mono=mono)

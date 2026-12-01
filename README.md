@@ -72,7 +72,7 @@ Sonuçlar `eval/history.jsonl` dosyasına eklenir; değişiklikten önce ve sonr
 | Senaryo | Video profili (tempo, enerji, tür, ton) + senarist ajanı; sahne başına karar, kodla dengelenen dağılım |
 | B-roll | Yerel FLUX.1-schnell (OpenVINO INT4) + Ken Burns hareketi; isteğe bağlı bulut GPU worker veya Pexels/Pixabay yedeği |
 | Hareketli grafik | HTML/CSS şablonları (süreç adımları, zaman çizelgesi, büyük sayı, termometre, madde listesi, uyarı kartı, kelime vurgusu, ikon) Electron'un Chromium'uyla şeffaf video olarak render edilir. Kendi şablonunu eklemek için: [motion/README.md](motion/README.md) |
-| İkonlar | Iconify API'den tek renk çizgi ikonlar (Phosphor, Lucide, Tabler, MDI); marka logoları filtrelenir |
+| İkonlar | Iconify API'den tek renk çizgi ikonlar (Phosphor, Lucide, Tabler, MDI); model adaylar arasından kartın anlamına göre seçer, marka logoları filtrelenir |
 | Temalar | Sade (Inter, sistem renkleri, buzlu cam kartlar; varsayılan), bold, neon, minimal |
 | Müzik | ACE-Step 1.5 ile videoya özel enstrümantal fon müziği; konuşmada otomatik kısılır (ducking) |
 | Ses | Gürültü azaltma, -14 LUFS, isteğe bağlı Türkçe dış ses (Chatterbox) |
@@ -197,7 +197,7 @@ Tüm bileşenlerin listesi: [LICENSES.md](LICENSES.md).
 - [x] **Shorts hikâye seçimi:** tek ardışık bölüm yerine hikâyeyi kuran cümleler; video hazırlık cümlesinde bitmez.
 - [ ] **Kesimleri uygulamadan önce onaylatmak:** şu an kesimler önce uygulanıyor, sonra geri alınabiliyor; isteğe bağlı "önce sor" modu.
 - [ ] **Daha çeşitli test videoları:** değerlendirme şu an 2 farklı Türkçe konuşmalı videoyla yapılıyor; farklı konuşmacı, konu, uzunluk ve dillerde videolar eklenmeli.
-- [ ] **İkon seçimi:** çizgi ikon setlerinde olmayan kavramlar için elle yazılmış eş anlamlı listesi var (genel değil); yerine modelin aday ikonlar arasından seçmesi.
+- [x] **İkon seçimi:** elle yazılmış eş anlamlı listesi kaldırıldı; model her kart için Iconify adayları arasından anlama göre seçer, aday yoksa kendisi başka adlar önerir. Aynı projede 3 tekrarlı ölçümde 30 seçimin 29'u anlamlı; zor kavramlarda (ör. "microbe") ara sıra uygun ikon bulunamayıp kart çıkarılıyor.
 - [ ] **Senaryo kalitesi:** kullanıcının arayüzde yaptığı düzeltmeleri (silinen b-roll, geri alınan kesim, değiştirilen yazı) kaydedip küçük bir modeli (Qwen3 4B/8B) bu dar işler için LoRA ile ince ayarlamak.
 - [x] **İçeriğe göre animasyon sayısı:** sayı, süreç, uyarı, karşılaştırma içeren cümlelere göre hedef belirlenir.
 - [ ] **Şablon kütüphanesini genişletmek** (karşılaştırma, harita, alıntı kartı vb.).

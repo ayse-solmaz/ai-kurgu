@@ -193,7 +193,9 @@ def _trim_dangling(text: str) -> str:
     return t
 
 
-_LEAK = re.compile(r"\s*[\[(]\s*\d+(?:[.,]\d+)?\s*s(?:n|aniye)?\s*[\])]|\s*\[\d+\]")
+# transkript biçiminden sızan zaman/numara: "(0.0s)", "(0-3 sn)", "(3 saniye)", "[12]"; "(75)" gibi düz sayı kalır
+_LEAK = re.compile(r"\s*[\[(]\s*\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?\s*(?:s|sn|saniye|sec)?"
+                   r"|\s*(?:s|sn|saniye|sec))\s*[\])]|\s*\[\d+\]")
 
 
 def _clean_leaks(text: str) -> str:

@@ -109,11 +109,13 @@ def face_band(video: Path, samples: int = 16) -> dict:
             continue
         f = max(faces, key=lambda f: f[2] * f[3])
         # YuNet kutusu alından çeneye; saç ve boyun için biraz genişlet
-        tops.append(max(0.0, (f[1] - 0.25 * f[3]) / sh))
-        bots.append(min(1.0, (f[1] + 1.15 * f[3]) / sh))
+        # kartların kapatmaması gereken bölge: alın çizgisinden çeneye (yüzün okunan kısmı); saç ve boyun
+        # sayılırsa yakın çekimde band tüm kareyi kaplar ve hiçbir kart yerleşemez
+        tops.append(max(0.0, (f[1] + 0.05 * f[3]) / sh))
+        bots.append(min(1.0, (f[1] + 1.0 * f[3]) / sh))
     cap.release()
     if not tops:
         return {"found": 0}
     tops.sort(), bots.sort()
     q = lambda a, p: a[min(len(a) - 1, int(p * len(a)))]
-    return {"top": round(q(tops, 0.15), 3), "bottom": round(q(bots, 0.85), 3), "found": len(tops)}
+    return {"top": round(q(tops, 0.3), 3), "bottom": round(q(bots, 0.7), 3), "found": len(tops), "v": 2}

@@ -45,7 +45,7 @@ def _slug(text: str) -> str:
     for a, b in zip("çğıöşü", "cgiosu"):
         text = text.replace(a, b)
     text = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
-    return text[:40] or "video"
+    return text[:24].rstrip("-") or "video"  # kısa: Windows yol sınırı (260) derin klasörlerde aşılmasın
 
 
 def projects_root() -> Path:

@@ -21,3 +21,12 @@ def test_repeated_phrase_anchors_nearest_occurrence():
     first = content_anchor(tr, sents, ["Yapay", "Zeka"], near=0.0)
     last = content_anchor(tr, sents, ["Yapay", "Zeka"], near=sents[3].out_start)
     assert first[0].id == 0 and last[0].id == 3
+
+
+def test_leak_cleaner_removes_timing_but_keeps_real_numbers():
+    from kurgu.agent.director import _clean_leaks
+
+    assert _clean_leaks("Hemen anlar mısınız? (0-3 sn)") == "Hemen anlar mısınız?"
+    assert _clean_leaks("Merak (0.0s) uyandır") == "Merak uyandır"
+    assert _clean_leaks("Yüzde (75) arttı") == "Yüzde (75) arttı"
+    assert _clean_leaks("Model (2024) çıktı") == "Model (2024) çıktı"

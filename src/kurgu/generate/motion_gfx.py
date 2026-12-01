@@ -248,7 +248,11 @@ def render(template_id: str, params: dict, duration: float, out_dir: Path, width
         return {"mov": mov, "webm": webm if webm.exists() else None, "params": params, "duration": duration,
                 "icons": used, "layout": tpl.layout}
 
-    work = out_dir / f"_work_{key}"
+    # Kareler kısa bir geçici klasörde üretilir: Chromium, Windows'un 260 karakterlik yol sınırını aşan
+    # file:// adreslerini açamaz (uzun proje adları / derin kurulum klasörlerinde animasyonlar kayboluyordu)
+    import tempfile
+
+    work = Path(tempfile.gettempdir()) / "kurgu-mg" / key
     shutil.rmtree(work, ignore_errors=True)
     frames = work / "frames"
     frames.mkdir(parents=True)
@@ -395,7 +399,7 @@ def best_card_position(band: dict | None, allowed: list[str]) -> str | None:
 def place_cards_off_face(project, tl) -> dict:
     """Kart düzenindeki animasyonların `position` parametresini yüzü kapatmayacak yuvaya çeker."""
     band = project.load_analysis("face_band")
-    if band is None:
+    if band is None or band.get("v") != 2:  # eski (saç-boyun dahil) bant ölçümü yenilenir
         try:
             from ..analyze.faces import face_band
 

@@ -175,6 +175,10 @@ def check(project, tl=None, measure_cards: bool = True) -> dict:
                 if said is not None and abs(said - sp[0]) > 1.5:
                     issues.append(Issue("timing", ERROR, f"{m.template} '{' '.join(texts)[:30]}' {said:.1f}. sn'de söyleniyor, "
                                                          f"kart {sp[0]:.1f}. sn'de", sp[0], m.id, fixable=True))
+        if not m.asset or not project.abs(m.asset).exists():
+            issues.append(Issue("render", ERROR, f"{m.template} kartı render edilemedi (videoda görünmüyor)", sp[0], m.id,
+                                fixable=True))
+            continue
         icon_fields = [k for k, p in (tpl.spec.get("params") or {}).items() if p.get("type") == "icon"] if tpl else []
         if any(m.params.get(k) for k in icon_fields) and not m.icons:
             issues.append(Issue("icon", WARN, f"{m.template}: ikon bulunamadı (boş daire)", sp[0], m.id, fixable=True))
@@ -183,7 +187,8 @@ def check(project, tl=None, measure_cards: bool = True) -> dict:
             if box:
                 ov = max(0.0, min(box[1], band["bottom"]) - max(box[0], band["top"]))
                 if ov > 0.03:
-                    issues.append(Issue("face", ERROR, f"{m.template} kartı yüzün %{ov / (band['bottom'] - band['top']) * 100:.0f}'ini "
+                    share = ov / max(band["bottom"] - band["top"], 1e-3)
+                    issues.append(Issue("face", ERROR if share > 0.35 else WARN, f"{m.template} kartı yüzün %{ov / (band['bottom'] - band['top']) * 100:.0f}'ini "
                                                        f"kapatıyor (kart {box[0]:.2f}-{box[1]:.2f})", sp[0], m.id, fixable=True))
 
     # ---- akış: çakışmalar ve yoğunluk
@@ -254,9 +259,25 @@ def auto_fix(project, tl, report: dict | None = None, rounds: int = 2) -> dict:
                     m.anchor = Anchor(word_start=hit[1], word_end=hit[1])
                     changed.append(m.id)
                     log.append(f"{m.id}: söylendiği ana taşındı")
+            elif iss["kind"] == "render":
+                if iss in fixable and _ > 0:  # ikinci turda hâlâ render edilemiyorsa kart çıkarılır
+                    tl.motions = [x for x in tl.motions if x.id != m.id]
+                    log.append(f"{m.id}: render edilemediği için çıkarıldı")
+                    continue
+                m.asset = None
+                changed.append(m.id)
+                log.append(f"{m.id}: yeniden render denendi")
             elif iss["kind"] == "icon":
-                tl.motions = [x for x in tl.motions if x.id != m.id]
-                log.append(f"{m.id}: ikonsuz kart çıkarıldı")
+                spec = (tpls.get(m.template).spec.get("params") or {}) if tpls.get(m.template) else {}
+                req = [k for k, p in spec.items() if p.get("type") == "icon" and p.get("required") and m.params.get(k)]
+                if req:  # ikon kartın kendisi: boş daireyle göstermek yerine çıkar
+                    tl.motions = [x for x in tl.motions if x.id != m.id]
+                    log.append(f"{m.id}: ikonu bulunamayan ikon kartı çıkarıldı")
+                    continue
+                m.params = {k: v for k, v in m.params.items() if not (spec.get(k, {}).get("type") == "icon")}
+                m.asset = None
+                changed.append(m.id)
+                log.append(f"{m.id}: bulunamayan ikon kaldırıldı, kart ikonsuz gösteriliyor")
             elif iss["kind"] == "face" and band.get("found"):
                 sp = motion_span(m, tl, words, tm)
                 box = card_box(project.abs(m.asset), min(sp[1] - sp[0] - 0.3, 1.6)) if sp and m.asset else None
@@ -281,9 +302,13 @@ def auto_fix(project, tl, report: dict | None = None, rounds: int = 2) -> dict:
                         keep = max(2, len(m.params[k]) - int(np.ceil(ov(slots[allowed[0] if allowed else "top"]) / per)))
                         m.params = {**m.params, k: m.params[k][:keep], "position": allowed[0] if allowed else "top"}
                         log.append(f"{m.id}: yüze inmesin diye {keep} maddeye indirildi")
+                    elif best and ov(slots[best]) < 0.35 * (band["bottom"] - band["top"]):
+                        # yakın çekim: yüzden tamamen kaçmak mümkün değil, en az kapatan yuva kabul edilir
+                        m.params = {**m.params, "position": best}
+                        log.append(f"{m.id}: yüz kareyi dolduruyor, en az kapatan '{best}' yuvasına alındı")
                     else:
                         tl.motions = [x for x in tl.motions if x.id != m.id]
-                        log.append(f"{m.id}: yüzü kapatmadan yerleşemediği için çıkarıldı")
+                        log.append(f"{m.id}: yüzün çoğunu kapatacağı için çıkarıldı")
                         continue
                 m.asset = None
                 changed.append(m.id)

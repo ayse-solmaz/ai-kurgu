@@ -1,5 +1,5 @@
 from kurgu.analyze.cutter import build_cleanup_cuts
-from kurgu.analyze.fillers import analyze_disfluencies, is_filler_token, normalize
+from kurgu.analyze.fillers import analyze_disfluencies, is_filler_token, mark_retakes, normalize
 from kurgu.core.config import CleanupCfg
 from kurgu.core.timeline import CutReason, Sentence, TimeMap, Transcript, Word, complement
 
@@ -170,3 +170,21 @@ def test_retakes_with_spoken_cues_keep_only_last_attempt():
     mark_retakes(tr)
     cut = {s.id for s in tr.sentences if all(tr.words[i].is_retake for i in s.word_ids)}
     assert cut == {0, 1, 3, 6, 7, 8, 9, 10}
+
+
+def test_complete_question_sharing_topic_words_is_not_a_retake():
+    tr = _tr_from(["Sık sık yalan söyler misiniz?", "Peki size yalan söylendiğinde hemen anlar mısınız?",
+                   "Yalan söylemek karmaşık bir süreç."])
+    mark_retakes(tr)
+    assert not any(w.is_retake for w in tr.words)  # iki farklı soru: ortak konu kelimesi tekrar değildir
+
+
+def test_rephrased_retake_split_by_asr_is_detected():
+    tr = _tr_from(["Yani yalan söyleyen birisi sadece gözlerini kaçırmakla kalmıyor aslında büyük bir zihinsel savaş veriyor.",
+                   "Arka planda yalan",
+                   "söyleyen biri sadece gözlerini kaçırmakla kalmıyor, arka planda adeta zihinsel bir savaş veriyor.",
+                   "Bazen karşınızdaki kişi gözlerini kaçırmıyor olabilir."])
+    mark_retakes(tr)
+    first, *rest = tr.sentences
+    assert all(tr.words[i].is_retake for i in first.word_ids)  # ilk deneme kesilir
+    assert not any(tr.words[i].is_retake for s in rest for i in s.word_ids)  # yeniden söylenen tutulur

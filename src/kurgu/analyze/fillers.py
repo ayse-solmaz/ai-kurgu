@@ -36,6 +36,9 @@ SOFT_KEEP_AFTER = {"bir", "her", "hiçbir", "o", "bu", "şu", "ne", "başka", "a
 
 # Bu söylem belirteçleri anlamı değiştirebileceği için varsayılan olarak kesilmez.
 DISCOURSE_MARKERS = {"yani", "hani", "işte", "like", "basically"}
+# anlam taşımayan sık kelimeler: içerik örtüşmesi hesaplanırken sayılmaz
+FUNCTION_WORDS = DISCOURSE_MARKERS | {"aslında", "gibi", "için", "daha", "olan", "olarak", "kadar", "şekilde",
+                                      "bile", "sonra", "önce", "ancak", "fakat", "çünkü", "zaten", "artık"}
 
 _TR_LOWER = str.maketrans({"I": "ı", "İ": "i"})
 
@@ -141,8 +144,14 @@ def _close(x: str, y: str) -> bool:
     return _similar(x, y) or (len(x) >= 5 and len(y) >= 5 and SequenceMatcher(None, x, y).ratio() >= 0.8)
 
 
-def _repeats(core: list[str], wb: list[str], min_ratio: float) -> bool:
-    """core, wb'nin başında (yaklaşık) yeniden söyleniyor mu?"""
+_TERMINAL = re.compile(r"[.!?…]\W*$")
+
+
+def _repeats(core: list[str], wb: list[str], min_ratio: float, complete: bool = False) -> bool:
+    """core, wb'nin başında (yaklaşık) yeniden söyleniyor mu?
+
+    complete: core noktalama ile biten tam bir cümle. Tam bir cümle (ör. açılış sorusu) yalnızca ortak konu
+    kelimeleri yüzünden tekrar sayılmaz; başlangıç örtüşmesi kuralı ancak dizilim de benziyorsa geçerlidir."""
     if len(core) < 2 or len(wb) < 2:
         return False
     head = wb[: len(core) + 2]
@@ -159,7 +168,19 @@ def _repeats(core: list[str], wb: list[str], min_ratio: float) -> bool:
     cc = [x for x in core if len(x) >= 4][:6]
     head_overlap = (len(cc) >= 3 and any(_close(cc[0], y) for y in wb[:3])
                     and sum(1 for x in cc if any(_close(x, y) for y in wb[: len(cc) + 3])) / len(cc) >= 0.66)
+    if complete and ratio < 0.5:
+        head_overlap = False
     return (ratio >= min_ratio or is_prefix or head_overlap) and len(core) <= len(wb) + 2
+
+
+def _rephrased(core: list[str], wb: list[str]) -> bool:
+    """Aynı düşünce başka kelimelerle yeniden söylenmiş mi? İçerik kelimelerinin büyük kısmı ortak ve
+    uzunluklar benzer ("sadece gözlerini kaçırmakla kalmıyor ... zihinsel savaş" iki kez)."""
+    cc = {x for x in core if len(x) >= 4 and x not in FUNCTION_WORDS}
+    if len(cc) < 5 or not wb:
+        return False
+    shared = sum(1 for x in cc if any(_close(x, y) for y in wb))
+    return shared / len(cc) >= 0.7 and 0.6 <= len(wb) / max(len(core), 1) <= 1.8
 
 
 def _shared(core: list[str], wb: list[str]) -> int:
@@ -178,6 +199,17 @@ def mark_retakes(tr: Transcript, min_ratio: float = 0.72, max_gap: float = 25.0,
     sents = tr.sentences
     W = [_norm_words(tr, s.word_ids) for s in sents]
     cue_only = [_is_cue_only(w) for w in W]
+
+    def ext(j: int) -> list[str]:
+        """Konuşma tanıma bir cümleyi duraklamada bölebilir ("Arka planda yalan" | "söyleyen biri ...");
+        karşılaştırma için noktalama ile bitene kadar sonraki parçalar eklenir (en fazla 3 parça)."""
+        words, i = list(W[j]), j
+        while (i + 1 < len(sents) and i - j < 2 and not _TERMINAL.search(sents[i].text.strip())
+               and sents[i + 1].start - sents[i].end < 4.0):
+            i += 1
+            words += W[i]
+        return words
+
     count = 0
     for k, a in enumerate(sents):
         if not W[k]:
@@ -200,10 +232,15 @@ def mark_retakes(tr: Transcript, min_ratio: float = 0.72, max_gap: float = 25.0,
                         and sents[k + 1].start - a.end <= 4.0)
             if cue_next and nxt and _shared(core, W[nxt[0]]) >= 2:
                 hit = True
-            for j in nxt:
+            complete = bool(_TERMINAL.search(a.text.strip())) and not had_cue
+            for n, j in enumerate(nxt):
                 if hit:
                     break
-                if _repeats(core, W[j], min_ratio) or (had_cue and _shared(core, W[j]) >= 2):
+                wb = ext(j)
+                if _repeats(core, wb, min_ratio, complete) or (had_cue and _shared(core, wb) >= 2):
+                    hit = True
+                # başka kelimelerle yeniden söyleme: yalnızca hemen sonraki iki asıl cümlede, yakın zamanda
+                elif n < 2 and sents[j].start - a.end <= 20.0 and _rephrased(core, wb):
                     hit = True
         if hit:
             for i in a.word_ids:

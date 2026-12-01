@@ -1,7 +1,7 @@
 {
   "name": "ai-kurgu-desktop",
   "productName": "AI Kurgu",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Açık kaynak, ajan tabanlı AI video kurgu uygulaması",
   "main": "main.js",
   "private": true,

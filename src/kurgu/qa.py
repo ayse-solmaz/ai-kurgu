@@ -290,6 +290,8 @@ def auto_fix(project, tl, report: dict | None = None, rounds: int = 2) -> dict:
                 allowed = [p for p in spec.get("values", []) if p in slots]
                 ov = lambda r: max(0.0, min(r[1], band["bottom"]) - max(r[0], band["top"]))
                 best = min(allowed, key=lambda p: ov(slots[p])) if allowed else None
+                if best and best == (m.params.get("position") or "top") and ov(slots[best]) < 0.35 * (band["bottom"] - band["top"]):
+                    continue  # zaten en iyi yuvada: yeniden render etme
                 if best and ov(slots[best]) < 0.03:
                     m.params = {**m.params, "position": best}
                     log.append(f"{m.id}: ölçülen kart boyuna göre '{best}' yuvasına alındı")

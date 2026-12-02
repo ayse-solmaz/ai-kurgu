@@ -404,6 +404,9 @@ def run_director(project: Project, style: str | None = None, progress: Progress 
     brief.logline = _clean_leaks(brief.logline)
     brief.visual_style = _ensure_english(_valid_visual_style(brief.visual_style, (prof.get("llm") or {}).get("kind")))
     brief.avoid = _ensure_english(_clean_leaks(brief.avoid)) or "text, letters, logos, watermark"
+    # konuşmalı videoda b-roll başka bir yüz göstermesin (görsel modeline negatif yönlendirme olarak da gider)
+    if "face" not in brief.avoid.lower():
+        brief.avoid = f"{brief.avoid}, close-up human faces, portraits"
     project.save_analysis("senaryo_brief", {**brief.model_dump(), "_style": style, "_system": sw_system, "_model": _sw_model()})
     report["brief"] = brief.model_dump()
     scene = prof.get("scene") or {}

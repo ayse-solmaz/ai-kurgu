@@ -73,6 +73,9 @@ agents:
         -> "macro shot of blood vessels constricting under the skin").
       - Yönetmenin görsel dilini (renk paleti, ışık, tarz) HER prompt'a uygula; görseller birbirine benzesin.
       - Prompt'lar İngilizce, somut, tek cümle. Yazı, harf, işaret, logo, filigran, gerçek kişi ismi YOK.
+      - Konuşmacının yüzü zaten ekranda: b-roll'da yakın plan insan yüzü, portre veya yüz ifadesi GÖSTERME
+        (geçişte iki yüz üst üste biner). İnsan gerekiyorsa uzaktan, arkadan, eller veya silüet; tercihen nesne,
+        mekân, doğa, mikroskobik/soyut görüntü.
         "Uyarı işareti", "tabela" gibi yazı/simge gerektiren öğeler isteme.
       - Grafik, çizelge, diyagram, etiketli şişe/kutu, ekran arayüzü, "animated" İSTEME: görsel modeli
         bunlara anlamsız yazılar koyar. İstatistik/sonuç anlatılıyorsa bunu bir sahneyle göster

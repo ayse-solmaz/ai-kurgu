@@ -44,16 +44,22 @@ def _cache_dir() -> Path:
     return d
 
 
+def _safe_svg(svg: str) -> bool:
+    """İkon sayfaya gömülür: betik, olay işleyici, gömülü HTML ve dış bağlantı içeren SVG kullanılmaz."""
+    return not re.search(r"<\s*(script|foreignobject|iframe|object|embed)|\son\w+\s*=|javascript:|href\s*=\s*[\"'](?!#)|url\(\s*[\"']?(?!#)", svg, re.I)
+
+
 def _fetch_svg(icon_id: str) -> str | None:
     prefix, _, name = icon_id.partition(":")
-    if prefix not in ICON_SETS or not name:
+    if prefix not in ICON_SETS or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
         return None
     f = _cache_dir() / f"{prefix}__{name}.svg"
     if f.exists():
-        return f.read_text(encoding="utf-8")
+        cached = f.read_text(encoding="utf-8")
+        return cached if _safe_svg(cached) else None
     try:
         r = httpx.get(f"{API}/{prefix}/{name}.svg", params={"height": "auto"}, timeout=15)
-        if r.status_code != 200 or "<svg" not in r.text:
+        if r.status_code != 200 or "<svg" not in r.text or not _safe_svg(r.text):
             return None
     except httpx.HTTPError:
         return None

@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   python:
     runs-on: windows-latest
@@ -15,6 +18,11 @@ jobs:
         run: uv sync --group dev
       - name: Birim testleri
         run: uv run --group dev pytest -q
+      - name: Python paketlerinde bilinen açıklar
+        run: |
+          uv export --frozen --no-dev --no-emit-project --no-hashes -q -o denetim.txt
+          # CVE-2026-137940: pillow ImageMath bölmesi; yaması yok, uygulama ImageMath kullanmıyor
+          uvx pip-audit -r denetim.txt --no-deps --disable-pip --ignore-vuln CVE-2026-137940
 
   web:
     runs-on: ubuntu-latest
@@ -31,3 +39,7 @@ jobs:
       - run: npm ci
       - name: Tip kontrolü ve derleme
         run: npm run build
+      - name: Web ve masaüstü paketlerinde bilinen açıklar
+        run: |
+          npm audit --audit-level=high
+          npm audit --audit-level=high --prefix ../desktop

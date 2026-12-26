@@ -12,19 +12,33 @@
     "dist:dir": "npm run prepare-backend && electron-builder --win dir"
   },
   "devDependencies": {
-    "electron": "36.9.5",
-    "electron-builder": "26.0.12"
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
   },
   "build": {
     "appId": "app.aikurgu.desktop",
     "productName": "AI Kurgu",
-    "directories": { "output": "dist" },
-    "files": ["main.js", "preload.js", "motion-render.js", "splash.html", "icon.png", "package.json"],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "motion-render.js",
+      "splash.html",
+      "icon.png",
+      "package.json"
+    ],
     "extraResources": [
-      { "from": "build-backend", "to": "backend" }
+      {
+        "from": "build-backend",
+        "to": "backend"
+      }
     ],
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "icon": "icon.png"
     },
     "nsis": {
@@ -34,5 +48,9 @@
       "createDesktopShortcut": true,
       "shortcutName": "AI Kurgu"
     }
+  },
+  "overrides": {
+    "tar": "^8.0.0",
+    "semver": "^7.8.6"
   }
 }

@@ -268,11 +268,16 @@ function createSplash() {
     height: 300,
     frame: false,
     resizable: false,
-    backgroundColor: "#0e1116",
+    backgroundColor: "#0E1016",
     show: true,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
   });
   splash.loadFile(path.join(__dirname, "splash.html"));
+}
+
+// Dış bağlantı: yalnızca web adresleri açılır (file:, özel uygulama adresleri vb. açılmaz)
+function openWeb(url) {
+  if (/^https?:\/\//i.test(url)) shell.openExternal(url);
 }
 
 function createMainWindow(port) {
@@ -282,23 +287,32 @@ function createMainWindow(port) {
     minWidth: 1100,
     minHeight: 700,
     show: false,
-    backgroundColor: "#0e1116",
+    backgroundColor: "#0E1016",
     title: "AI Kurgu",
     icon: path.join(__dirname, "icon.png"),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   const origin = `http://127.0.0.1:${port}`;
+  const sameOrigin = (url) => {
+    try {
+      return new URL(url).origin === origin;
+    } catch {
+      return false;
+    }
+  };
+  // Arayüz kamera, mikrofon, konum gibi izinleri kullanmaz; yalnızca panoya kopyalama açık
+  mainWindow.webContents.session.setPermissionRequestHandler((_wc, permission, done) => done(permission === "clipboard-sanitized-write"));
   mainWindow.loadURL(origin);
 
   // Uygulama dışındaki bağlantılar varsayılan tarayıcıda açılsın
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (!url.startsWith(origin)) shell.openExternal(url);
+    if (!sameOrigin(url)) openWeb(url);
     return { action: "deny" };
   });
   mainWindow.webContents.on("will-navigate", (e, url) => {
-    if (!url.startsWith(origin)) {
+    if (!sameOrigin(url)) {
       e.preventDefault();
-      shell.openExternal(url);
+      openWeb(url);
     }
   });
 

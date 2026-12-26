@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -43,6 +44,9 @@ class CloudWorkerProvider:
         url = get_config().assets.cloud_worker_url
         if not url:
             raise ProviderUnavailable("assets.cloud_worker_url ayarlanmamış (config.yaml)")
+        u = urlsplit(url)
+        if u.scheme != "https" and u.hostname not in ("127.0.0.1", "localhost", "::1"):
+            raise ProviderUnavailable("Bulut worker adresi https olmalı (anahtar şifresiz gönderilmez)")
         return url.rstrip("/")
 
     def check(self):

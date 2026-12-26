@@ -6,6 +6,7 @@ kamera hareketi yumuşatılır ve küçük oynamalarda kadraj sabit tutulur (öl
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import httpx
@@ -18,6 +19,8 @@ YUNET_URL = (
     "face_detection_yunet_2023mar.onnx"
 )
 
+YUNET_SHA256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+
 
 def _model_path() -> Path:
     cfg = get_config()
@@ -26,7 +29,10 @@ def _model_path() -> Path:
         p.parent.mkdir(parents=True, exist_ok=True)
         with httpx.stream("GET", YUNET_URL, follow_redirects=True, timeout=60) as r:
             r.raise_for_status()
-            p.write_bytes(r.read())
+            data = r.read()
+        if hashlib.sha256(data).hexdigest() != YUNET_SHA256:
+            raise RuntimeError("Yüz modeli beklenen dosya değil, kullanılmadı")
+        p.write_bytes(data)
     return p
 
 

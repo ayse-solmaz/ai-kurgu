@@ -1,24 +1,202 @@
-/* Arayüz Astryx (Meta, MIT) tasarım sistemiyle çizilir: bileşenler, tema, karanlık mod.
-   Tailwind'in preflight'ı (temel sıfırlama) Astryx bileşen stillerini ezer; Astryx'in kendi reset.css'i
-   kullanıldığı için Tailwind'den yalnızca tema değişkenleri ve yardımcı sınıflar alınır. Yardımcı sınıflar
-   sadece özel çizimlerde (zaman çizelgesi, transkript kelimeleri, video kutusu) kullanılır. */
-@layer theme, utilities;
+/* Görünüm: ayse-design token'ları (theme/tokens.css, theme/components.css) + Astryx (Meta, MIT) bileşenleri.
+   Astryx'in renk, yazı ve köşe değişkenleri aşağıda bu token'lara bağlanır; ekranlarda ham renk yazılmaz.
+   Tailwind'den yalnızca yardımcı sınıflar alınır (zaman çizelgesi, transkript kelimeleri, video kutusu).
+   Astryx kuralları katmanlıdır; katmansız yazılan buradaki kurallar onları ezer. */
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
+@import "./theme/tokens.css";
+@import "./theme/components.css" layer(ayse);
 
-/* zaman çizelgesi / transkript iz renkleri */
 @theme {
-  --color-muted: var(--color-text-secondary, #9aa3b8);
-  --color-accent: var(--color-accent, #0a84ff);
-  --color-cut: #ff5d73;
-  --color-broll: #4cc9f0;
-  --color-text: #b794f6;
-  --color-zoom: #2ee6a6;
+  --color-muted: var(--text-3);
+  --color-accent: var(--action);
+  --color-cut: var(--danger);
 }
 
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
+html, body, #root { height: 100%; margin: 0; }
+html { font-family: var(--font-sans); }
+body { background: var(--canvas); color: var(--text); text-transform: lowercase; }
+/* Kullanıcının ve modelin yazdığı metin, altyazı ve kod küçültülmez (Türkçede "AI" → "aı" olmasın) */
+input, textarea, pre, code, .keep-case, .keep-case * { text-transform: none; }
+
+/* Bu uygulama koyu ve düz: flu ışık, doku, cam ve gölge yok. Uzun süre bakılan bir ekran olduğu için
+   doygun lacivert yerine griye yakın mat tonlar, bembeyaz yerine kırık beyaz kullanılır. */
+:root, [data-theme="dark"] {
+  --canvas: #0e1016;
+  --panel: #161922;
+  --solid: #1f232e;
+  --glass-strong: #1c202a;
+  --text: #d6d9e2;
+  --text-2: #b4b9c7;
+  --text-3: #989eae;
+  --action: #b9c0d6;
+  --action-hover: #c8cee0;
+  --on-action: #14171f;
+  --action-text: #d6d9e2;
+  --action-soft: #252a37;
+  --line: #282d3a;
+  --field-line: #6b7284;
+}
+.glass { background: var(--panel); border-color: var(--line); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ------------------------------------------------------------------ Astryx ↔ token köprüsü */
+[data-astryx-theme] {
+  --font-family-body: var(--font-sans);
+  --font-family-heading: var(--font-sans);
+  --font-weight-normal: 500;
+  --font-weight-medium: 600;
+  --font-weight-semibold: 700;
+  --text-body-weight: 500;
+  --text-supporting-weight: 500;
+  --text-label-weight: 600;
+  --text-heading-1-weight: 700;
+  --text-heading-2-weight: 700;
+  --text-heading-3-weight: 700;
+  --text-heading-4-weight: 700;
+  --text-heading-5-weight: 700;
+  --text-heading-4-size: var(--font-size-lg);
+  --text-heading-5-size: var(--font-size-base);
+  --font-size-xs: 0.75rem;
+
+  --color-background-body: transparent;
+  --color-background-surface: var(--glass-strong);
+  --color-background-card: var(--glass-strong);
+  --color-background-popover: var(--solid);
+  --color-background-muted: var(--action-soft);
+  --color-accent: var(--action);
+  --color-accent-muted: var(--action-soft);
+  --color-neutral: var(--action-soft);
+  --color-overlay: var(--scrim);
+  --color-overlay-hover: var(--action-soft);
+  --color-overlay-pressed: var(--line);
+  --color-text-primary: var(--text);
+  --color-text-secondary: var(--text-3);
+  --color-text-disabled: var(--field-line);
+  --color-text-accent: var(--action-text);
+  --color-on-accent: var(--on-action);
+  --color-icon-primary: var(--text);
+  --color-icon-secondary: var(--text-3);
+  --color-icon-accent: var(--action-text);
+  --color-icon-disabled: var(--field-line);
+  --color-border: var(--line);
+  --color-border-emphasized: var(--field-line);
+  --color-skeleton: var(--action-soft);
+  --color-tint-hover: var(--action);
+  --color-success: var(--ok);
+  --color-success-muted: var(--ok-soft);
+  --color-on-success-muted: var(--ok);
+  --color-text-success: var(--ok);
+  --color-on-success: var(--on-action);
+  --color-error: var(--danger);
+  --color-error-muted: var(--danger-soft);
+  --color-on-error-muted: var(--danger);
+  --color-text-error: var(--danger);
+  --color-warning: var(--warn);
+  --color-warning-muted: var(--warn-soft);
+  --color-on-warning-muted: var(--warn);
+  --color-text-warning: var(--warn);
+  --color-on-warning: var(--on-action);
+  --color-info: var(--action);
+  --color-info-muted: var(--action-soft);
+  --color-on-info-muted: var(--action-text);
+  --color-text-info: var(--action-text);
+  --radius-inner: var(--radius-sm);
+  --radius-element: var(--radius-control);
+  --radius-container: var(--radius-card);
+  --radius-page: var(--radius-sheet);
+  --shadow-low: none;
+  --shadow-med: var(--shadow-nav);
+  --shadow-high: var(--shadow-nav);
+  --shadow-inset-hover: inset 0 0 0 2px var(--line);
+  --shadow-inset-selected: inset 0 0 0 2px var(--action);
+  --astryx-theme-neutral-color-status-fill-accent: var(--action);
+}
+/* Süs renkleri yok: hepsi soluk lacivert */
+.astryx-badge:is([data-variant="cyan"], [data-variant="purple"], [data-variant="blue"], [data-variant="neutral"], [data-variant="info"]) {
+  background: var(--action-soft);
+  color: var(--action-text);
+}
+.astryx-badge[data-variant="success"] { background: var(--ok-soft); color: var(--ok); }
+.astryx-badge[data-variant="warning"] { background: var(--warn-soft); color: var(--warn); }
+.astryx-badge[data-variant="error"] { background: var(--danger-soft); color: var(--danger); }
+.astryx-badge { font-weight: 600; }
+.astryx-button { font-weight: 700; }
+.astryx-button[aria-pressed="false"] { background: var(--action-soft); }
+.astryx-button[aria-pressed="true"] { background: var(--action); color: var(--on-action); }
+.astryx-file-input, .astryx-file-input * { color: var(--text-2); }
+.astryx-item[data-selected="selected"] { --color-text-secondary: var(--text-2); }
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--action) 30%, transparent) transparent; }
+
+/* ------------------------------------------------------------------ yerleşim */
+.app { display: grid; grid-template-columns: 272px minmax(0, 1fr); gap: var(--space-3); height: 100dvh; padding: var(--space-3); }
+.app > *, .editor > * { min-width: 0; min-height: 0; }
+.side { display: flex; flex-direction: column; overflow: hidden; }
+.side-top { display: grid; gap: var(--space-3); padding: var(--space-4); }
+.side-list { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--space-2) var(--space-2); }
+.side-foot { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
+.mark { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--action); color: var(--on-action); }
+.mark svg { width: 20px; height: 20px; }
+
+.editor { display: grid; grid-template: "bar bar bar" auto "main panel rail" minmax(0, 1fr) / minmax(0, 1fr) 384px 88px; gap: var(--space-3); }
+.bar { grid-area: bar; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1) 0; }
+.bar-title { flex: 1 1 180px; min-width: 0; }
+.bar > .astryx-button { flex: none; }
+.bar-pick { flex: 0 1 248px; min-width: 96px; }
+.main { grid-area: main; display: flex; flex-direction: column; gap: var(--space-3); }
+.stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); }
+.stage-video { flex: 1; min-height: 0; }
+.transport { display: flex; align-items: center; gap: var(--space-2); }
+.panel { grid-area: panel; overflow: hidden; }
+.panel-body { height: 100%; overflow: auto; }
+.panel-body > .chat { height: 100%; min-height: 0; }
+.tools { display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: 1px solid var(--line); }
+.panel, .side { --radius-container: var(--radius-md); }
+
+/* Yan ray (katalog 57): ikon + kısa ad, etkin olan dolu çipte */
+.rail { grid-area: rail; align-self: start; display: grid; gap: var(--space-1); padding: 6px; border-radius: var(--radius-nav); max-height: 100%; overflow: auto; }
+.rail button {
+  position: relative; display: grid; justify-items: center; gap: 2px; min-height: 56px; align-content: center; padding: 0; border: 0;
+  border-radius: 18px; background: transparent; color: var(--text-2); font: var(--type-label); font-size: 0.75rem; letter-spacing: -0.2px; cursor: pointer;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.rail svg { width: 22px; height: 22px; }
+.rail button:hover { background: var(--action-soft); }
+.rail button[aria-current="page"] { background: var(--action); color: var(--on-action); }
+.rail .count { position: absolute; top: 4px; right: 8px; min-width: 18px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--solid); color: var(--action-text); font: var(--type-label); line-height: 18px; }
+
+.welcome { display: grid; place-items: center; padding: var(--space-6); }
+.welcome > div { display: grid; justify-items: center; gap: var(--space-4); max-width: 520px; padding: var(--space-7) var(--space-6); text-align: center; }
+
+/* ------------------------------------------------------------------ zaman çizelgesi */
+.track { position: relative; height: 20px; border-radius: var(--radius-sm); background: var(--action-soft); }
+.clip { position: absolute; top: 2px; height: 16px; padding: 0 6px; overflow: hidden; border-radius: 6px; font: var(--type-label); line-height: 16px; letter-spacing: 0; white-space: nowrap; text-overflow: ellipsis; background: var(--action); color: var(--on-action); }
+.clip { container-type: inline-size; }
+@container (max-width: 22px) { .clip > span { display: none; } }
+.clip[data-kind="texts"], .clip[data-kind="zooms"] { background: var(--solid); color: var(--action-text); box-shadow: inset 0 0 0 1.5px var(--action); }
+.clip[data-empty] { background: transparent; color: var(--action-text); outline: 1.5px dashed var(--field-line); outline-offset: -1.5px; }
+.speech { position: absolute; top: 0; height: 100%; background: color-mix(in srgb, var(--action) 34%, transparent); }
+
+/* Sahne beyazı: videonun üstündeki düğme, sayfadaki temaya bağlı değildir */
+.play { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 64px; height: 64px; border: 1px solid var(--edge); border-radius: 50%; background: var(--action); color: var(--on-action); cursor: pointer; transition: background var(--t-fast) var(--ease); }
+.play:hover { background: var(--action-hover); }
+.play svg { width: 28px; height: 28px; margin-left: 3px; }
+
+@media (max-width: 1239px) {
+  .app { grid-template-columns: 240px minmax(0, 1fr); }
+  .editor { grid-template-columns: minmax(0, 1fr) 344px 88px; }
+}
+
+/* ------------------------------------------------------------------ dar ekran: tek sütun, ray altta */
+@media (max-width: 1023px) {
+  html, body, #root { height: auto; }
+  .app { grid-template-columns: minmax(0, 1fr); height: auto; padding-bottom: 96px; }
+  .editor { grid-template: "bar" auto "main" auto "panel" auto / minmax(0, 1fr); order: -1; }
+  .bar { flex-wrap: wrap; }
+  .bar-title { flex-basis: 100%; }
+  .stage-video { height: min(60dvh, 560px); flex: none; }
+  .panel { height: 70dvh; }
+  .side-list { max-height: 320px; }
+  .rail { position: fixed; z-index: 50; inset: auto 12px max(12px, env(safe-area-inset-bottom)); grid-auto-flow: column; grid-auto-columns: minmax(58px, 1fr); scrollbar-width: none; background: var(--panel); }
+  .rail button { min-height: 52px; font-size: 0.75rem; }
+  .astryx-button { min-height: 44px; }
 }

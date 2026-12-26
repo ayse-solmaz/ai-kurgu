@@ -24,6 +24,7 @@ engeller. Bu tablo hukuki görüş değildir; her lisansı kendin okuyup kontrol
 | Astryx (Meta) | Arayüz bileşenleri ve tema | MIT |
 | Heroicons | Arayüz ikonları | MIT |
 | Electron (Chromium) | Masaüstü uygulaması + hareketli grafik render'ı | MIT |
+| Poppins (fontsource) | Arayüz yazı tipi | SIL OFL 1.1 |
 | Inter, Inter Tight, Montserrat (fontsource) | Altyazı ve animasyon yazı tipleri (`scripts/fetch_fonts.py` indirir) | SIL OFL 1.1 |
 | Phosphor / Lucide / Tabler / MDI | Animasyon ikonları (Iconify API, marka logoları hariç) | MIT / ISC / MIT / Apache-2.0 |
 | Fluent Emoji (Microsoft), Noto Emoji (Google) | Renkli temalardaki ikonlar (Iconify API) | MIT / Apache-2.0 |

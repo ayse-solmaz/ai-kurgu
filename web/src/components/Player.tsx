@@ -1,3 +1,4 @@
+import { PlayIcon } from "@heroicons/react/24/solid";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { media, ProjectView, Word } from "../api";
 import { TimeMap } from "../timemap";
@@ -172,7 +173,7 @@ export const Player = forwardRef<PlayerHandle, Props>(function Player({ view, tm
   return (
     <div className="flex h-full w-full items-center justify-center">
       <div
-        className="relative overflow-hidden rounded-2xl bg-black shadow-[0_20px_60px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.08)]"
+        className="keep-case relative overflow-hidden rounded-2xl bg-black"
         style={{ aspectRatio: `${tl.output.width} / ${tl.output.height}`, height: aspect < 1 ? "100%" : undefined, width: aspect >= 1 ? "100%" : undefined, maxHeight: "100%", maxWidth: "100%", containerType: "size" }}
       >
         {fit === "contain" && <div className="absolute inset-0 bg-gradient-to-b from-zinc-800 to-zinc-950" />}
@@ -206,14 +207,14 @@ export const Player = forwardRef<PlayerHandle, Props>(function Player({ view, tm
             className={
               "pointer-events-none absolute left-1/2 -translate-x-1/2 text-center font-black " +
               (t.style === "hook"
-                ? "top-[12%] rounded-md bg-accent px-3 py-1 text-white"
+                ? "top-[12%] rounded-md px-3 py-1 text-white"
                 : t.style === "lower_third"
                   ? "bottom-[12%] left-[5%] translate-x-0 rounded bg-black/70 px-3 py-1 text-left text-white"
                   : t.position === "center"
                     ? "top-[45%] text-accent-2 drop-shadow-[0_3px_3px_rgba(0,0,0,0.9)]"
                     : "top-[22%] text-accent-2 drop-shadow-[0_3px_3px_rgba(0,0,0,0.9)]")
             }
-            style={{ fontSize: t.style === "lower_third" ? "4.5cqmin" : "7cqmin", maxWidth: "86%" }}
+            style={{ backgroundColor: t.style === "hook" ? tl.captions.highlight : undefined, fontSize: t.style === "lower_third" ? "4.5cqmin" : "7cqmin", maxWidth: "86%" }}
           >
             {tl.captions.uppercase && (t.style === "hook" || t.style === "pop") ? trUpper(t.text) : t.text}
           </div>
@@ -222,7 +223,7 @@ export const Player = forwardRef<PlayerHandle, Props>(function Player({ view, tm
           <div
             className={`pointer-events-none absolute left-[7%] right-[7%] text-center leading-tight ${capPos}`}
             style={{
-              fontFamily: tl.captions.font,
+              fontFamily: `"${tl.captions.font}", sans-serif`,
               fontWeight: 900,
               fontSize: `${tl.captions.size * capScale}cqh`,
               color: tl.captions.primary,
@@ -246,14 +247,14 @@ export const Player = forwardRef<PlayerHandle, Props>(function Player({ view, tm
         {!playing && (
           <button
             onClick={() => video.current?.play()}
-            className="absolute inset-0 m-auto flex h-16 w-16 items-center justify-center rounded-full border border-white/25 bg-white/15 text-3xl text-white shadow-[0_8px_32px_rgba(0,0,0,0.4)] backdrop-blur-xl transition hover:scale-105 hover:bg-white/25"
+            className="play"
             aria-label="Oynat"
           >
-            ▶
+            <PlayIcon aria-hidden="true" />
           </button>
         )}
         {renderName && (
-          <div className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-[11px] text-white">Render: {renderName}</div>
+          <div className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">Render: {renderName}</div>
         )}
       </div>
     </div>

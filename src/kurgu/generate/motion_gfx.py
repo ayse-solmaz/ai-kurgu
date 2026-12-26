@@ -214,10 +214,14 @@ def _electron() -> list[str]:
 def compose_html(tpl: Template, params: dict, duration: float, out: Path, theme: str = "apple") -> Path:
     html = (tpl.dir / "index.html").read_text(encoding="utf-8")
     base = tpl.dir.resolve().as_uri() + "/"
+
+    def js(value) -> str:  # metindeki "</script>" etiketi betiği kapatamasın
+        return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
+
     inject = (
         f'<base href="{base}">\n<script>window.KURGU_RENDER=true;'
-        f"window.KURGU_DURATION={duration:.3f};window.KURGU_THEME={json.dumps(theme)};"
-        f"window.KURGU_PARAMS={json.dumps(params, ensure_ascii=False)};</script>\n"
+        f"window.KURGU_DURATION={duration:.3f};window.KURGU_THEME={js(theme)};"
+        f"window.KURGU_PARAMS={js(params)};</script>\n"
     )
     html = html.replace("<head>", "<head>\n" + inject, 1)
     out.write_text(html, encoding="utf-8")

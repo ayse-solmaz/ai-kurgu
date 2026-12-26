@@ -1,20 +1,30 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, Layout, LayoutContent, LayoutHeader, LayoutPanel, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { ArrowDownTrayIcon, FilmIcon, PauseIcon, PlayIcon, SparklesIcon } from "@heroicons/react/24/outline";
+import {
+  ArrowDownTrayIcon,
+  Bars3BottomLeftIcon,
+  ChatBubbleLeftIcon,
+  FilmIcon,
+  DocumentTextIcon,
+  InformationCircleIcon,
+  PauseIcon,
+  PhotoIcon,
+  PlayIcon,
+  SparklesIcon,
+  SwatchIcon,
+} from "@heroicons/react/24/outline";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, fmt, JobInfo, media, ProjectInfo, ProjectView, STAGES, Timeline, watchJob } from "./api";
 import { DirectorPanel } from "./components/DirectorPanel";
@@ -40,7 +50,14 @@ export default function App() {
   const [health, setHealth] = useState<any>(null);
   const player = useRef<PlayerHandle>(null);
 
-  const refreshList = useCallback(() => api.projects().then(setProjects).catch((e) => setError(e.message)), []);
+  const refreshList = useCallback(
+    () =>
+      api
+        .projects()
+        .then(setProjects)
+        .catch((e) => setError(e.message)),
+    [],
+  );
   const refresh = useCallback(async () => {
     if (!current) return setView(null);
     try {
@@ -53,7 +70,10 @@ export default function App() {
 
   useEffect(() => {
     refreshList();
-    api.health().then(setHealth).catch(() => setHealth({ offline: true }));
+    api
+      .health()
+      .then(setHealth)
+      .catch(() => setHealth({ offline: true }));
   }, [refreshList]);
   useEffect(() => {
     localStorageSet("kurgu.project", current);
@@ -130,149 +150,194 @@ export default function App() {
   );
 
   if (!view) {
-    return <Layout height="fill" start={sidebar} content={<LayoutContent padding={8}><Welcome health={health} /></LayoutContent>} />;
+    return (
+      <div className="app">
+        {sidebar}
+        <Welcome health={health} />
+      </div>
+    );
   }
 
   const header = (
-    <LayoutHeader hasDivider padding={3}>
-      <HStack gap={3} vAlign="center">
-        <StackItem size="fill">
-          <VStack gap={0.5}>
-            <Text weight="semibold" maxLines={1}>
-              {view.timeline?.meta.title || view.info.name}
-            </Text>
-            <Text type="supporting" color="secondary" maxLines={1}>
-              {view.info.preset}
-              {view.timeline ? ` · ${view.timeline.output.width}×${view.timeline.output.height}` : ""} · v{view.info.current_version}
-              {view.output_duration ? ` · ${fmt(view.output_duration)}` : ""}
-            </Text>
-          </VStack>
-        </StackItem>
-        {view.renders.length > 0 && (
+    <header className="bar">
+      <div className="bar-title">
+        <VStack gap={0}>
+          <h1 className="t-section keep-case truncate">{view.timeline?.meta.title || view.info.name}</h1>
+          <Text type="supporting" color="secondary" maxLines={1}>
+            {view.info.preset}
+            {view.timeline ? ` · ${view.timeline.output.width}×${view.timeline.output.height}` : ""} · v{view.info.current_version}
+            {view.output_duration ? ` · ${fmt(view.output_duration)}` : ""}
+          </Text>
+        </VStack>
+      </div>
+      {view.renders.length > 0 && (
+        <div className="bar-pick">
           <Selector
             label="Gösterilen video"
             isLabelHidden
             size="sm"
-            width={200}
+            width="100%"
             value={renderName ?? "__live"}
             onChange={(v) => setRenderName(v === "__live" ? null : v)}
             options={[{ value: "__live", label: "Canlı düzenleme önizlemesi" }, ...view.renders.map((r) => ({ value: r.name, label: r.name }))]}
           />
-        )}
-        {renderName && <Button label="İndir" size="sm" variant="ghost" icon={<Icon icon={ArrowDownTrayIcon} />} href={media.render(view.info.id, renderName, true)} />}
-        <Button
-          label="Otomatik kurgu"
-          size="sm"
-          icon={<Icon icon={SparklesIcon} />}
-          isDisabled={busy || !view.timeline}
-          tooltip="Analiz araçları, senarist ve ajanlarla baştan kurgula"
-          onClick={() => follow(api.direct(view.info.id, null))}
-        />
-        <Button label="Önizleme" size="sm" isDisabled={busy || !view.timeline} onClick={() => follow(api.render(view.info.id, true))} />
-        <Button label="Final render" size="sm" variant="primary" isDisabled={busy || !view.timeline} onClick={() => follow(api.render(view.info.id, false))} />
-      </HStack>
-    </LayoutHeader>
+        </div>
+      )}
+      {renderName && (
+        <Button label="İndir" size="sm" variant="ghost" icon={<Icon icon={ArrowDownTrayIcon} />} href={media.render(view.info.id, renderName, true)} />
+      )}
+      <Button
+        label="Otomatik kurgu"
+        size="sm"
+        icon={<Icon icon={SparklesIcon} />}
+        isDisabled={busy || !view.timeline}
+        tooltip="Analiz araçları, senarist ve ajanlarla baştan kurgula"
+        onClick={() => follow(api.direct(view.info.id, null))}
+      />
+      <Button label="Önizleme" size="sm" isDisabled={busy || !view.timeline} onClick={() => follow(api.render(view.info.id, true))} />
+      <Button label="Final render" size="sm" variant="primary" isDisabled={busy || !view.timeline} onClick={() => follow(api.render(view.info.id, false))} />
+    </header>
   );
 
-  const tabs: [Tab, string][] = [
-    ["director", "Senaryo"],
-    ["transcript", "Transkript"],
-    ["broll", "B-roll"],
-    ["motion", "Animasyon"],
-    ["style", "Stil"],
-    ["chat", "Sohbet"],
-    ["info", "Bilgi"],
+  const tabs: [Tab, string, typeof FilmIcon][] = [
+    ["director", "Senaryo", DocumentTextIcon],
+    ["transcript", "Transkript", Bars3BottomLeftIcon],
+    ["broll", "B-roll", PhotoIcon],
+    ["motion", "Animasyon", SparklesIcon],
+    ["style", "Stil", SwatchIcon],
+    ["chat", "Sohbet", ChatBubbleLeftIcon],
+    ["info", "Bilgi", InformationCircleIcon],
   ];
   const counts: Partial<Record<Tab, number>> = { broll: view.items?.brolls.length ?? 0, motion: view.items?.motions?.length ?? 0 };
 
   const side = (
-    <LayoutPanel width={440} hasDivider padding={0} isScrollable={false} label="Düzenleme paneli">
-      <Layout
-        height="fill"
-        header={
-          <LayoutHeader padding={2}>
-            <TabList value={tab} onChange={(v) => setTab(v as Tab)} size="sm" hasDivider isFullBleed>
-              {tabs.map(([k, label]) => (
-                <Tab key={k} value={k} label={label} endContent={counts[k] ? <Badge label={String(counts[k])} variant="neutral" /> : undefined} />
-              ))}
-            </TabList>
-          </LayoutHeader>
-        }
-        content={
-          <LayoutContent padding={0}>
-            {tab === "transcript" && (
-              <TranscriptPanel
-                view={view}
-                srcT={srcT}
-                onSeekSrc={(t) => player.current?.seekSrc(t)}
-                onCut={async (ids, restore) => {
-                  try {
-                    setView(await api.cutWords(view.info.id, ids, restore));
-                  } catch (e: any) {
-                    setError(e.message);
-                  }
-                }}
-              />
-            )}
-            {tab === "director" && <DirectorPanel view={view} busy={busy} runJob={follow} />}
-            {tab === "chat" && <ChatPanel view={view} onDone={refresh} busy={busy} />}
-            {tab === "broll" && <BRollPanel view={view} outT={outT} onSeek={(t) => player.current?.seekOut(t)} onChange={saveTimeline} runJob={follow} />}
-            {tab === "motion" && <MotionPanel view={view} outT={outT} busy={busy} onSeek={(t) => player.current?.seekOut(t)} onChange={saveTimeline} runJob={follow} />}
-            {tab === "style" && (
-              <StylePanel
-                view={view}
-                onChange={saveTimeline}
-                onTheme={async (name) => {
-                  try {
-                    const r = await api.setTheme(view.info.id, name);
-                    setView(r);
-                    if (r.job) follow(Promise.resolve(r.job));
-                  } catch (e: any) {
-                    setError(e.message);
-                  }
-                }}
-              />
-            )}
-            {tab === "info" && <InfoPanel view={view} onSeek={(t) => player.current?.seekOut(t)} onUndo={async () => setView(await api.undo(view.info.id))} onRedo={async () => setView(await api.redo(view.info.id))} />}
-          </LayoutContent>
-        }
-      />
-    </LayoutPanel>
+    <section className="panel glass" aria-label="Düzenleme paneli">
+      <div className="panel-body" key={tab}>
+        {tab === "transcript" && (
+          <TranscriptPanel
+            view={view}
+            srcT={srcT}
+            onSeekSrc={(t) => player.current?.seekSrc(t)}
+            onCut={async (ids, restore) => {
+              try {
+                setView(await api.cutWords(view.info.id, ids, restore));
+              } catch (e: any) {
+                setError(e.message);
+              }
+            }}
+            onFix={async (id, text, everywhere) => {
+              try {
+                setView(await api.fixWord(view.info.id, id, text, everywhere));
+                return true;
+              } catch (e: any) {
+                setError(e.message);
+                return false;
+              }
+            }}
+          />
+        )}
+        {tab === "director" && <DirectorPanel view={view} busy={busy} runJob={follow} />}
+        {tab === "chat" && <ChatPanel view={view} onDone={refresh} busy={busy} />}
+        {tab === "broll" && <BRollPanel view={view} outT={outT} onSeek={(t) => player.current?.seekOut(t)} onChange={saveTimeline} runJob={follow} />}
+        {tab === "motion" && (
+          <MotionPanel view={view} outT={outT} busy={busy} onSeek={(t) => player.current?.seekOut(t)} onChange={saveTimeline} runJob={follow} />
+        )}
+        {tab === "style" && (
+          <StylePanel
+            view={view}
+            onChange={saveTimeline}
+            onTheme={async (name) => {
+              try {
+                const r = await api.setTheme(view.info.id, name);
+                setView(r);
+                if (r.job) follow(Promise.resolve(r.job));
+              } catch (e: any) {
+                setError(e.message);
+              }
+            }}
+          />
+        )}
+        {tab === "info" && (
+          <InfoPanel
+            view={view}
+            onSeek={(t) => player.current?.seekOut(t)}
+            onUndo={async () => setView(await api.undo(view.info.id))}
+            onRedo={async () => setView(await api.redo(view.info.id))}
+          />
+        )}
+      </div>
+    </section>
+  );
+
+  const openTab = (k: Tab) => {
+    setTab(k);
+    // dar ekranda panel videonun altında kalır: bölümü seçince oraya in
+    if (window.matchMedia("(max-width: 1023px)").matches) document.querySelector(".panel")?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const rail = (
+    <nav className="rail glass" aria-label="Düzenleme bölümleri">
+      {tabs.map(([k, label, TabIcon]) => (
+        <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => openTab(k)}>
+          <TabIcon aria-hidden="true" />
+          {label}
+          {!!counts[k] && <span className="count">{counts[k]}</span>}
+        </button>
+      ))}
+    </nav>
   );
 
   const main = (
-    <LayoutContent padding={3} isScrollable={false}>
-      <VStack gap={3} height="100%">
-        {job && <JobBar job={job} />}
-        {error && <Banner status="error" title="Hata" description={error} isDismissable onDismiss={() => setError(null)} />}
-        {view.timeline ? (
-          <>
-            <Card padding={3} height="100%" variant="muted">
+    <main className="main">
+      {job && <JobBar job={job} />}
+      {error && <Banner status="error" title="Hata" description={error} isDismissable onDismiss={() => setError(null)} />}
+      {view.timeline ? (
+        <>
+          <div className="stage glass">
+            <div className="stage-video">
               <Player ref={player} view={view} tm={tm} renderName={renderName} onTime={onTime} />
-            </Card>
-            <HStack gap={2} vAlign="center">
+            </div>
+            <div className="transport">
               <PlayButton onToggle={() => player.current?.toggle()} />
               <Text type="supporting" color="secondary" hasTabularNumbers>
                 {fmt(outT)} / {fmt(renderName ? outT : tm.duration)}
               </Text>
               {!renderName && (
                 <Text type="supporting" color="secondary">
-                  Kesilen yerler canlı atlanıyor; altyazı ve b-roll yaklaşık önizleme
+                  Yaklaşık önizleme
                 </Text>
               )}
-            </HStack>
-            {!renderName && (
-              <TimelineView view={view} tm={tm} outT={outT} onSeek={(t) => player.current?.seekOut(t)} onSelect={(k) => setTab(k === "brolls" ? "broll" : k === "motions" ? "motion" : tab)} />
-            )}
-          </>
-        ) : (
+            </div>
+          </div>
+          {!renderName && (
+            <TimelineView
+              view={view}
+              tm={tm}
+              outT={outT}
+              onSeek={(t) => player.current?.seekOut(t)}
+              onSelect={(k) => setTab(k === "brolls" ? "broll" : k === "motions" ? "motion" : tab)}
+            />
+          )}
+        </>
+      ) : (
+        <div className="stage glass">
           <EmptyState title={job ? "Video işleniyor…" : "Bu projede henüz kurgu planı yok"} icon={<Icon icon={FilmIcon} />} />
-        )}
-      </VStack>
-    </LayoutContent>
+        </div>
+      )}
+    </main>
   );
 
-  return <Layout height="fill" start={sidebar} content={<Layout height="fill" header={header} content={main} end={side} />} />;
+  return (
+    <div className="app">
+      {sidebar}
+      <div className="editor">
+        {header}
+        {main}
+        {side}
+        {rail}
+      </div>
+    </div>
+  );
 }
 
 function PlayButton({ onToggle }: { onToggle: () => void }) {
@@ -300,6 +365,16 @@ const PRESETS: [string, string, string][] = [
   ["youtube", "YouTube", "16:9 · uzun video"],
 ];
 
+const SHOWN = 5;
+const STATUS: Record<string, string> = {
+  created: "yeni",
+  ingested: "yüklendi",
+  transcribed: "yazıya döküldü",
+  analyzed: "incelendi",
+  planned: "kurgulandı",
+  rendered: "hazır",
+};
+
 function Sidebar({
   projects,
   current,
@@ -321,6 +396,8 @@ function Sidebar({
   const [instruction, setInstruction] = useState("");
   const [uploading, setUploading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const shown = all ? projects : projects.filter((p, i) => i < SHOWN || p.id === current);
 
   const submit = async () => {
     if (!file) return;
@@ -344,65 +421,93 @@ function Sidebar({
   };
 
   return (
-    <LayoutPanel width={288} hasDivider padding={0} isScrollable={false} label="Projeler">
-      <Layout
-        height="fill"
-        header={
-          <LayoutHeader padding={4}>
-            <VStack gap={3}>
-              <HStack gap={2} vAlign="center">
-                <Icon icon={FilmIcon} color="accent" />
-                <VStack gap={0}>
-                  <Heading level={4}>AI Kurgu</Heading>
-                  <Text type="supporting" color="secondary">
-                    açık kaynak · yerel
-                  </Text>
-                </VStack>
-              </HStack>
-              <FileInput label="Video" isLabelHidden mode="dropzone" accept="video/*" placeholder="Videoyu sürükle veya seç" value={file} onChange={(f) => setFile(Array.isArray(f) ? f[0] ?? null : f)} />
-              <SegmentedControl label="Format" value={preset} onChange={setPreset} size="sm" layout="fill">
-                {PRESETS.map(([k, label]) => (
-                  <SegmentedControlItem key={k} value={k} label={label} />
-                ))}
-              </SegmentedControl>
-              <Text type="supporting" color="secondary">
-                {PRESETS.find((p) => p[0] === preset)?.[2]}
-              </Text>
-              <CheckboxInput label="Tam otomatik kurgu" description="Senaryo, b-roll, animasyon, müzik ve final video" value={smart} onChange={setSmart} />
-              {smart && <TextInput label="İstek" isLabelHidden size="sm" placeholder="İstek (isteğe bağlı): enerjik, eğitici…" value={instruction} onChange={setInstruction} />}
-              <Button label={uploading ? "Yükleniyor…" : "Kurguya başla"} variant="primary" width="100%" isLoading={uploading} isDisabled={!file || busy} onClick={submit} />
-              {err && <Banner status="error" title={err} />}
-            </VStack>
-          </LayoutHeader>
-        }
-        content={
-          <LayoutContent padding={2}>
-            <List density="balanced" hasDividers={false}>
-              {projects.map((p) => (
-                <ListItem key={p.id} label={p.name} description={`${p.preset} · ${p.status} · v${p.current_version}`} isSelected={current === p.id} onClick={() => onSelect(p.id)} />
+    <aside className="side glass" aria-label="Projeler">
+      <div className="side-top">
+        <HStack gap={3} vAlign="center">
+          <span className="mark">
+            <FilmIcon aria-hidden="true" />
+          </span>
+          <VStack gap={0}>
+            <Heading level={4}>ai kurgu</Heading>
+            <Text type="supporting" color="secondary">
+              açık kaynak · yerel
+            </Text>
+          </VStack>
+        </HStack>
+        <FileInput
+          label="Video"
+          isLabelHidden
+          mode="dropzone"
+          accept="video/*"
+          placeholder="Videoyu sürükle veya seç"
+          value={file}
+          onChange={(f) => setFile(Array.isArray(f) ? (f[0] ?? null) : f)}
+        />
+        {file && (
+          <>
+            <SegmentedControl label="Format" value={preset} onChange={setPreset} size="sm" layout="fill">
+              {PRESETS.map(([k, label]) => (
+                <SegmentedControlItem key={k} value={k} label={label} />
               ))}
-            </List>
-          </LayoutContent>
-        }
-        footer={
-          health && (
-            <LayoutHeader hasDivider padding={3}>
-              {health.offline ? (
-                <Text type="supporting" color="secondary">
-                  Sunucuya ulaşılamıyor
-                </Text>
-              ) : (
-                <HStack gap={1} wrap="wrap">
-                  <Badge label={`ffmpeg ${health.ffmpeg ? "✓" : "✗"}`} variant={health.ffmpeg ? "success" : "error"} />
-                  <Badge label={`LLM ${health.models?.llm?.ready ? "✓" : "✗"}`} variant={health.models?.llm?.ready ? "success" : "error"} />
-                  <Badge label={health.encoder ?? "encoder"} variant="neutral" />
-                </HStack>
-              )}
-            </LayoutHeader>
-          )
-        }
-      />
-    </LayoutPanel>
+            </SegmentedControl>
+            <Text type="supporting" color="secondary">
+              {PRESETS.find((p) => p[0] === preset)?.[2]}
+            </Text>
+            <CheckboxInput label="Tam otomatik kurgu" description="Senaryo, b-roll, animasyon, müzik ve final video" value={smart} onChange={setSmart} />
+            {smart && (
+              <TextInput
+                label="İstek"
+                isLabelHidden
+                size="sm"
+                placeholder="İstek (isteğe bağlı): enerjik, eğitici…"
+                value={instruction}
+                onChange={setInstruction}
+              />
+            )}
+            <Button
+              label={uploading ? "Yükleniyor…" : "Kurguya başla"}
+              variant="primary"
+              width="100%"
+              isLoading={uploading}
+              isDisabled={!file || busy}
+              onClick={submit}
+            />
+          </>
+        )}
+        {err && <Banner status="error" title={err} />}
+      </div>
+      <div className="side-list">
+        <List density="balanced" hasDividers={false}>
+          {shown.map((p) => (
+            <ListItem
+              key={p.id}
+              label={<span className="keep-case">{p.name}</span>}
+              description={`${p.preset} · ${STATUS[p.status] ?? p.status} · v${p.current_version}`}
+              isSelected={current === p.id}
+              onClick={() => onSelect(p.id)}
+            />
+          ))}
+        </List>
+        {projects.length > SHOWN && (
+          <Button label={all ? "Daha az göster" : `Tümünü gör (${projects.length})`} size="sm" variant="ghost" width="100%" onClick={() => setAll(!all)} />
+        )}
+      </div>
+      {health && (
+        <div className="side-foot">
+          {health.offline ? (
+            <Text type="supporting" color="secondary">
+              Sunucuya ulaşılamıyor
+            </Text>
+          ) : (
+            <HStack gap={1} wrap="wrap">
+              <Badge label={`ffmpeg ${health.ffmpeg ? "✓" : "✗"}`} variant={health.ffmpeg ? "success" : "error"} />
+              <Badge label={`llm ${health.models?.llm?.ready ? "✓" : "✗"}`} variant={health.models?.llm?.ready ? "success" : "error"} />
+              <Badge label={health.encoder ?? "encoder"} variant="neutral" />
+            </HStack>
+          )}
+        </div>
+      )}
+    </aside>
   );
 }
 
@@ -410,20 +515,26 @@ function JobBar({ job }: { job: Partial<JobInfo> }) {
   const pct = Math.round((job.progress ?? 0) * 100);
   const stage = STAGES[job.stage ?? ""] ?? job.stage ?? "Sırada";
   return (
-    <Card padding={3}>
+    <div className="glass card keep-case">
       <ProgressBar label={`${stage}${job.message ? ` · ${job.message}` : ""}`} value={pct} max={100} hasValueLabel />
-    </Card>
+    </div>
   );
 }
 
 function Welcome({ health }: { health: any }) {
   return (
-    <EmptyState
-      icon={<Icon icon={FilmIcon} />}
-      title="Videonu yükle, gerisini AI halletsin"
-      description="Analiz araçları videonu betimler, senarist kurgu senaryosu yazar; ajanlar sessizlikleri ve tekrarları keser, altyazı, b-roll, animasyon ve müzik ekler. Hepsi bilgisayarında, açık kaynak modellerle."
-      actions={health?.offline ? <Banner status="error" title="Sunucu kapalı. Terminalde: uv run kurgu serve" /> : undefined}
-    />
+    <main className="welcome">
+      <div className="glass">
+        <span className="mark">
+          <FilmIcon aria-hidden="true" />
+        </span>
+        <h1 className="t-title">videonu yükle, gerisini ai halletsin</h1>
+        <p className="t-body">
+          Tekrarları ve sessizlikleri keser, altyazı, b-roll, animasyon ve müzik ekler. Hepsi kendi bilgisayarında, açık kaynak modellerle.
+        </p>
+        {health?.offline && <Banner status="error" title="Sunucu kapalı. Terminalde: uv run kurgu serve" />}
+      </div>
+    </main>
   );
 }
 

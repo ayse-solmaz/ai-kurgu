@@ -52,6 +52,7 @@ export function ChatPanel({ view, onDone, busy }: { view: ProjectView; onDone: (
 
   return (
     <ChatLayout
+      className="chat"
       composer={
         <ChatComposer value={text} onChange={setText} onSubmit={send} placeholder="Ör: 0:20'ye kara delik görseli koy" isDisabled={!!status || busy} />
       }
@@ -71,7 +72,7 @@ export function ChatPanel({ view, onDone, busy }: { view: ProjectView; onDone: (
               ...msgs.map((m, i) => (
                 <ChatMessage key={i} sender={m.role}>
                   <VStack gap={1}>
-                    <Text>{m.content}</Text>
+                    <Text className="keep-case">{m.content}</Text>
                     {m.actions?.map((a, j) => (
                       <Text key={j} type="supporting" color="secondary">
                         • {a}
@@ -134,7 +135,7 @@ export function BRollPanel({
         <StackItem size="fill">
           <TextInput label={`Şu ana (${fmt(outT)}) b-roll ekle`} size="sm" placeholder="İngilizce tarif: aerial view of istanbul at sunset" value={newPrompt} onChange={setNewPrompt} onEnter={add} />
         </StackItem>
-        <Button label="Ekle" size="sm" variant="primary" isDisabled={!newPrompt.trim()} onClick={add} />
+        <Button label="Ekle" size="sm" isDisabled={!newPrompt.trim()} onClick={add} />
       </HStack>
       {items.length === 0 && <Text color="secondary">Henüz b-roll yok. Otomatik kurgu uygun yerlere ekler.</Text>}
       {items.map((b) => (
@@ -227,7 +228,7 @@ export function StylePanel({
             <ListItem
               key={t.id}
               label={t.label}
-              description={`${t.font}${applying === t.id ? " · uygulanıyor…" : ""}`}
+              description={<span className="keep-case">{`${t.font}${applying === t.id ? " · uygulanıyor…" : ""}`}</span>}
               isSelected={current === t.id}
               isDisabled={!!applying}
               onClick={async () => {
@@ -269,7 +270,9 @@ export function StylePanel({
               { value: "top", label: "Üst" },
             ]}
           />
-          <Selector label="Yazı tipi" size="sm" value={c.font} onChange={(v) => set("font", v)} options={FONTS.map((f) => ({ value: f, label: f }))} />
+          <div className="keep-case">
+          <Selector label="yazı tipi" size="sm" value={c.font} onChange={(v) => set("font", v)} options={FONTS.map((f) => ({ value: f, label: f }))} />
+          </div>
           <Slider label="Boyut" min={28} max={140} value={c.size} onChange={(v: number) => set("size", v)} valueDisplay="text" />
           <Slider label="Kelime / satır" min={1} max={10} value={c.max_words} onChange={(v: number) => set("max_words", v)} valueDisplay="text" />
           <Slider label="Kontur" min={0} max={12} value={c.outline} onChange={(v: number) => set("outline", v)} valueDisplay="text" />
@@ -277,7 +280,7 @@ export function StylePanel({
           <ColorField label="Vurgu rengi" value={c.highlight} onChange={(v) => set("highlight", v)} />
         </VStack>
         <CheckboxInput label="Büyük harf" value={c.uppercase} onChange={(v) => set("uppercase", v)} />
-        <Button label="Uygula" variant="primary" width="100%" isDisabled={!dirty} onClick={() => onChange({ ...tl, captions: c }, "Altyazı stili değişti")} />
+        <Button label="Uygula" width="100%" isDisabled={!dirty} onClick={() => onChange({ ...tl, captions: c }, "Altyazı stili değişti")} />
       </VStack>
     </VStack>
   );
@@ -444,7 +447,7 @@ function Field({ label, value, onCopy }: { label: string; value: string; onCopy:
         </StackItem>
         <Button label="Kopyala" size="sm" variant="ghost" onClick={() => onCopy(value)} />
       </HStack>
-      <Text>{value}</Text>
+      <Text className="keep-case">{value}</Text>
     </VStack>
   );
 }

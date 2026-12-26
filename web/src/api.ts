@@ -230,6 +230,8 @@ export const api = {
   remove: (id: string) => req("DELETE", `/api/projects/${id}`),
   cutWords: (id: string, word_ids: number[], restore: boolean) =>
     req<ProjectView>("POST", `/api/projects/${id}/words`, { word_ids, restore }),
+  fixWord: (id: string, word_id: number, text: string, everywhere: boolean) =>
+    req<ProjectView>("PUT", `/api/projects/${id}/words/${word_id}`, { text, everywhere }),
   putTimeline: (id: string, tl: Timeline, note: string) =>
     req<ProjectView>("PUT", `/api/projects/${id}/timeline`, { ...tl, _note: note }),
   undo: (id: string) => req<ProjectView>("POST", `/api/projects/${id}/undo`),

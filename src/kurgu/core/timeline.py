@@ -8,6 +8,7 @@ TimeMap ile yeniden hesaplanır; böylece hiçbir öğe kaymaz.
 from __future__ import annotations
 
 import bisect
+import re
 from enum import Enum
 from typing import Literal
 
@@ -49,6 +50,22 @@ class Sentence(BaseModel):
     end: float
 
 
+_WORD_PARTS = re.compile(r"^(\W*)(.*?)((?:['’]\w+)?)(\W*)$", re.S)
+
+
+def _word_parts(text: str) -> tuple[str, ...]:
+    """(baştaki işaret, gövde, kesmeli ek, sondaki işaret): "(İzmir'de," → "(", "İzmir", "'de", ","."""
+    return _WORD_PARTS.match(text).groups()
+
+
+def _fold(text: str) -> str:
+    return text.replace("I", "ı").replace("İ", "i").lower()
+
+
+def _capitalize(text: str) -> str:
+    return text[:1].replace("i", "İ").upper() + text[1:]
+
+
 class Transcript(BaseModel):
     language: str | None = None
     duration: float = 0.0
@@ -57,6 +74,29 @@ class Transcript(BaseModel):
 
     def word_map(self) -> dict[int, Word]:
         return {w.id: w for w in self.words}
+
+    def fix_word(self, word_id: int, text: str, everywhere: bool = True) -> list[int]:
+        """Yanlış tanınan kelimenin yazısını düzeltir; zamanı değişmez. everywhere: aynı kelimenin geçtiği
+        diğer yerler de düzelir, onların ekleri ve noktalaması korunur. Değişen kelimelerin kimliklerini döndürür."""
+        text = " ".join(text.split())
+        if not text:
+            raise ValueError("Kelime boş olamaz")
+        target = self.word_map()[word_id]
+        old, new = _word_parts(target.text)[1], _word_parts(text)[1]
+        changed = [word_id] if target.text != text else []
+        target.text = text
+        if everywhere and old and new and old != new:
+            for w in self.words:
+                pre, base, suffix, post = _word_parts(w.text)
+                if w.id == word_id or _fold(base) != _fold(old):
+                    continue
+                w.text = pre + (_capitalize(new) if base[0].isupper() else new) + suffix + post
+                changed.append(w.id)
+        words = self.word_map()
+        for s in self.sentences:
+            if set(s.word_ids) & set(changed):
+                s.text = " ".join(words[i].text for i in s.word_ids)
+        return sorted(changed)
 
     def text_between(self, start: float, end: float) -> str:
         return " ".join(w.text for w in self.words if w.end > start and w.start < end)
@@ -320,6 +360,13 @@ class Timeline(BaseModel):
     meta: Meta = Meta()
     cut_punch: float = 0.0  # kesimlerde dönüşümlü zoom ölçeği (0 = kapalı)
     theme: str = "apple"  # hareketli grafik teması (motion/base.css [data-theme])
+
+    def asset_paths(self) -> list[str]:
+        """Kurgunun kullandığı bütün dosyalar (proje klasörüne göre)."""
+        paths = [x.asset for x in (*self.brolls, *self.motions, *self.voiceovers)] + [m.preview for m in self.motions]
+        if self.music:
+            paths.append(self.music.asset)
+        return [x for x in paths if x]
     note: str | None = Field(default=None, description="Bu sürümü oluşturan değişikliğin açıklaması")
 
     @classmethod

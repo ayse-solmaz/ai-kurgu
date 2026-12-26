@@ -1,10 +1,11 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
-import { VStack } from "@astryxdesign/core/Layout";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
-import { Toolbar } from "@astryxdesign/core/Toolbar";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMemo, useState } from "react";
 import { fmt, ProjectView, Word } from "../api";
 
@@ -13,6 +14,7 @@ interface Props {
   srcT: number;
   onSeekSrc: (t: number) => void;
   onCut: (ids: number[], restore: boolean) => Promise<void>;
+  onFix: (id: number, text: string, everywhere: boolean) => Promise<boolean>;
 }
 
 const REASON: Record<string, [string, "warning" | "info" | "neutral" | "purple"]> = {
@@ -23,6 +25,13 @@ const REASON: Record<string, [string, "warning" | "info" | "neutral" | "purple"]
   manual: ["Elle", "purple"],
   trim: ["Seçilen bölüm dışı", "neutral"],
 };
+
+/** Kelimenin gövdesi: noktalama ve kesmeli ek olmadan ("İzmir'de," → "izmir"). Sunucudaki fix_word ile aynı eşleşme. */
+const wordBase = (t: string) =>
+  t
+    .replace(/^[^\p{L}\p{N}_]+|[^\p{L}\p{N}_]+$/gu, "")
+    .replace(/['’][\p{L}\p{N}_]+$/u, "")
+    .toLocaleLowerCase("tr");
 
 interface CutGroup {
   reason: string;
@@ -45,13 +54,18 @@ function cutGroups(view: ProjectView): CutGroup[] {
   return groups.filter((g) => g.words.length > 0).sort((a, b) => a.start - b.start);
 }
 
-export function TranscriptPanel({ view, srcT, onSeekSrc, onCut }: Props) {
+export function TranscriptPanel({ view, srcT, onSeekSrc, onCut, onFix }: Props) {
   const tr = view.transcript;
   const [sel, setSel] = useState<number[]>([]);
   const [anchor, setAnchor] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState("text");
+  const [edit, setEdit] = useState<{ id: number; text: string; all: boolean } | null>(null);
   const words = tr?.words ?? [];
+  const same = useMemo(() => {
+    const base = edit && words[edit.id] ? wordBase(words[edit.id].text) : "";
+    return base ? words.filter((w) => wordBase(w.text) === base).length : 1;
+  }, [words, edit?.id]);
   const playing = useMemo(() => words.find((w) => srcT >= w.start && srcT <= w.end)?.id, [words, srcT]);
   const groups = useMemo(() => cutGroups(view), [view]);
   const reviewable = groups.filter((g) => g.reason !== "trim");
@@ -88,30 +102,61 @@ export function TranscriptPanel({ view, srcT, onSeekSrc, onCut }: Props) {
     }
   };
 
+  const startEdit = (id: number) => {
+    setSel([id]);
+    setEdit({ id, text: words[id].text, all: true });
+  };
+
+  const saveEdit = async () => {
+    if (!edit || !edit.text.trim() || busy) return;
+    if (edit.text.trim() === words[edit.id].text) return setEdit(null);
+    setBusy(true);
+    try {
+      if (await onFix(edit.id, edit.text, edit.all)) {
+        setEdit(null);
+        setSel([]);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const selCut = sel.some((i) => words[i]?.cut);
   const selKept = sel.some((i) => !words[i]?.cut);
 
   return (
     <VStack gap={0} height="100%">
-      <Toolbar
-        label="Transkript araçları"
-        size="sm"
-        dividers={["bottom"]}
-        startContent={
-          <SegmentedControl label="Görünüm" value={mode} onChange={setMode} size="sm">
-            <SegmentedControlItem value="text" label="Metin" />
-            <SegmentedControlItem value="cuts" label={`Kesimler (${reviewable.length})`} />
-          </SegmentedControl>
-        }
-        endContent={
-          mode === "text" ? (
-            <>
-              <Button label="Kes" size="sm" isDisabled={!selKept || busy} onClick={() => act(sel, false)} />
-              <Button label="Geri getir" size="sm" variant="ghost" isDisabled={!selCut || busy} onClick={() => act(sel, true)} />
-            </>
-          ) : undefined
-        }
-      />
+      <div className="tools">
+        <SegmentedControl label="Görünüm" value={mode} onChange={setMode} size="sm" layout="fill">
+          <SegmentedControlItem value="text" label="Metin" />
+          <SegmentedControlItem value="cuts" label={`Kesimler (${reviewable.length})`} />
+        </SegmentedControl>
+        {mode === "text" && (
+          <HStack gap={1}>
+            <Button label="Düzelt" size="sm" isDisabled={sel.length !== 1 || busy} onClick={() => startEdit(sel[0])} />
+            <Button label="Kes" size="sm" isDisabled={!selKept || busy} onClick={() => act(sel, false)} />
+            <Button label="Geri getir" size="sm" isDisabled={!selCut || busy} onClick={() => act(sel, true)} />
+          </HStack>
+        )}
+      </div>
+      {mode === "text" && edit && (
+        <VStack gap={2} padding={4}>
+          <TextInput
+            key={edit.id}
+            label="Doğru yazılışı"
+            hasAutoFocus
+            value={edit.text}
+            onChange={(text) => setEdit({ ...edit, text })}
+            onEnter={saveEdit}
+            onKeyDown={(e) => e.key === "Escape" && setEdit(null)}
+          />
+          {same > 1 && <CheckboxInput label={`Geçtiği ${same} yerde de düzelt`} value={edit.all} onChange={(all) => setEdit({ ...edit, all })} />}
+          <HStack gap={2}>
+            <Button label="Kaydet" size="sm" isDisabled={!edit.text.trim() || busy} onClick={saveEdit} />
+            <Button label="Vazgeç" size="sm" variant="ghost" onClick={() => setEdit(null)} />
+          </HStack>
+        </VStack>
+      )}
       {mode === "cuts" ? (
         <VStack gap={2} padding={4} isScrollable>
           <Text type="supporting" color="secondary">
@@ -155,10 +200,10 @@ export function TranscriptPanel({ view, srcT, onSeekSrc, onCut }: Props) {
       ) : (
         <VStack gap={3} padding={4} isScrollable>
           <Text type="supporting" color="secondary">
-            Tıkla: git · Shift: aralık seç · Ctrl: çoklu seç · üstü çizili: kesildi
+            Tıkla: git · Çift tıkla: yazımı düzelt · Shift: aralık seç · Ctrl: çoklu seç · üstü çizili: kesildi
           </Text>
           {tr.sentences.map((s) => (
-            <Text key={s.id} as="p" size="lg">
+            <Text key={s.id} as="p" className="keep-case">
               {s.word_ids.map((id) => {
                 const w = words[id];
                 const tag = w.filler ? "dolgu" : w.stutter ? "kekeleme" : w.retake ? "tekrar" : "";
@@ -166,13 +211,13 @@ export function TranscriptPanel({ view, srcT, onSeekSrc, onCut }: Props) {
                   <span
                     key={id}
                     onClick={(e) => click(id, e)}
+                    onDoubleClick={() => startEdit(id)}
                     title={`${w.start.toFixed(2)}s${tag ? " · " + tag : ""}`}
                     className={
                       "cursor-pointer select-none rounded px-0.5 transition-colors " +
-                      (sel.includes(id) ? "bg-accent/30 " : "") +
-                      (w.cut ? "text-cut/70 line-through " : "hover:bg-white/10 ") +
-                      (playing === id ? "bg-accent text-white " : "") +
-                      (tag && !w.cut ? "underline decoration-dotted decoration-amber-400 " : "")
+                      (playing === id ? "bg-accent text-[var(--color-on-accent)] " : sel.includes(id) ? "bg-accent/30 " : "") +
+                      (w.cut ? "line-through " + (playing === id ? "" : "text-cut/70 ") : playing === id ? "" : "hover:bg-accent/10 ") +
+                      (tag && !w.cut ? "underline decoration-dotted decoration-accent " : "")
                     }
                   >
                     {w.text}{" "}

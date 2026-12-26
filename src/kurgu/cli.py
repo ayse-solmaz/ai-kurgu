@@ -379,6 +379,9 @@ def serve(host: str = "127.0.0.1", port: int = 8765, reload: bool = False):
     """Web arayüzünü ve API'yi başlatır: http://127.0.0.1:8765"""
     import uvicorn
 
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        console.print("[yellow]Dikkat:[/yellow] sunucu parola istemez ve ağa açılıyor. Yalnızca güvendiğiniz ağda kullanın; "
+                      "erişim için bilgisayarın adını/IP'sini KURGU_ALLOWED_HOSTS ortam değişkenine yazın.")
     console.print(f"[bold]AI Kurgu[/bold] → http://{host}:{port}")
     uvicorn.run("kurgu.api.server:app", host=host, port=port, reload=reload)
 

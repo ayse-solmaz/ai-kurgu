@@ -49,3 +49,12 @@ dev = ["pytest>=8.3"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.uv]
+# chatterbox-tts, yalnızca kendi demo sayfası için gradio ister; gradio da starlette ve pillow'un
+# açıkları kapatılmamış eski sürümlerini zorunlu kılar. Uygulama gradio kullanmaz.
+override-dependencies = [
+    "starlette>=1.6.0",
+    "pillow>=13.0.0",
+    "gradio; sys_platform == 'never'",
+]

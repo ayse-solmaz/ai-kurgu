@@ -27,6 +27,9 @@ async function run(jobPath) {
     backgroundColor: "#00000000",
     webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, backgroundThrottling: false },
   });
+  // Şablonlar tamamen yereldir: ağ istekleri ve yeni pencereler kapalı
+  win.webContents.session.webRequest.onBeforeRequest((d, done) => done({ cancel: !/^(file|data|blob|devtools):/i.test(d.url) }));
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.setFrameRate(fps);
   win.setContentSize(width, height);
 

@@ -36,7 +36,10 @@ export function MotionPanel({
   const items = view.items?.motions ?? [];
 
   useEffect(() => {
-    api.motionTemplates().then(setTemplates).catch(() => setTemplates([]));
+    api
+      .motionTemplates()
+      .then(setTemplates)
+      .catch(() => setTemplates([]));
   }, []);
 
   const tl = view.timeline!;
@@ -56,22 +59,30 @@ export function MotionPanel({
     let n = 1;
     while (ids.has(`m${n}`)) n++;
     const src = tm.toSrc(outT);
-    const item = { id: `m${n}`, anchor: { word_start: null, word_end: null, start: src, end: src + 0.1 }, template: t.id, params: t.example, duration: null, layout: t.layout, asset: null, preview: null, icons: [] };
+    const item = {
+      id: `m${n}`,
+      anchor: { word_start: null, word_end: null, start: src, end: src + 0.1 },
+      template: t.id,
+      params: t.example,
+      duration: null,
+      layout: t.layout,
+      asset: null,
+      preview: null,
+      icons: [],
+    };
     await onChange({ ...tl, motions: [...rawMotions, item] }, `${t.name} eklendi (${fmt(outT)})`);
     await runJob(api.renderMotions(view.info.id));
   };
 
   return (
     <VStack gap={3} padding={4}>
-      <HStack gap={2} vAlign="center">
-        <StackItem size="fill">
-          <SegmentedControl label="Görünüm" value={mode} onChange={setMode} size="sm">
-            <SegmentedControlItem value="list" label={`Videodakiler (${items.length})`} />
-            <SegmentedControlItem value="gallery" label={`Şablonlar (${templates.length})`} />
-          </SegmentedControl>
-        </StackItem>
+      <VStack gap={2}>
+        <SegmentedControl label="Görünüm" value={mode} onChange={setMode} size="sm" layout="fill">
+          <SegmentedControlItem value="list" label={`Videodakiler (${items.length})`} />
+          <SegmentedControlItem value="gallery" label={`Şablonlar (${templates.length})`} />
+        </SegmentedControl>
         <Button label="Otomatik ekle" size="sm" icon={<Icon icon={SparklesIcon} />} isDisabled={busy} onClick={() => runJob(api.animate(view.info.id))} />
-      </HStack>
+      </VStack>
 
       {mode === "gallery" ? (
         <Grid columns={2} gap={2}>
@@ -143,7 +154,14 @@ function MotionCard({
             </VStack>
           </StackItem>
         </HStack>
-        <Collapsible trigger={<Text type="supporting" color="secondary">Parametreleri düzenle</Text>}>
+        <Collapsible
+          defaultIsOpen={false}
+          trigger={
+            <Text type="supporting" color="secondary">
+              Parametreleri düzenle
+            </Text>
+          }
+        >
           <VStack gap={2}>
             <TextArea
               label="Parametreler (JSON)"
@@ -159,7 +177,6 @@ function MotionCard({
             <Button
               label="Kaydet ve yeniden render et"
               size="sm"
-              variant="primary"
               isDisabled={!dirty || busy}
               onClick={async () => {
                 try {
@@ -195,7 +212,14 @@ function TemplateCard({ t, outT, onAdd, busy }: { t: MotionTemplate; outT: numbe
         {webm ? (
           <video src={webm} muted loop autoPlay playsInline className="aspect-[9/16] w-full rounded-md bg-black object-contain" />
         ) : (
-          <Button label={loading ? "Render ediliyor…" : "Önizle"} size="sm" variant="ghost" icon={<Icon icon={PlayIcon} />} isLoading={loading} onClick={preview} />
+          <Button
+            label={loading ? "Render ediliyor…" : "Önizle"}
+            size="sm"
+            variant="ghost"
+            icon={<Icon icon={PlayIcon} />}
+            isLoading={loading}
+            onClick={preview}
+          />
         )}
         <Heading level={5}>{t.name}</Heading>
         <Text type="supporting" color="secondary" maxLines={3}>
@@ -211,7 +235,7 @@ function summary(p: Record<string, any>): string {
   const parts: string[] = [];
   for (const [k, v] of Object.entries(p)) {
     if (k === "position" || k.endsWith("_svg")) continue;
-    if (Array.isArray(v)) parts.push(v.map((x) => (typeof x === "object" ? x.label ?? x.text ?? x.when : x)).join(" · "));
+    if (Array.isArray(v)) parts.push(v.map((x) => (typeof x === "object" ? (x.label ?? x.text ?? x.when) : x)).join(" · "));
     else if (typeof v !== "object") parts.push(String(v));
   }
   return parts.join(" | ");

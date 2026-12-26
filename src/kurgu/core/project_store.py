@@ -106,6 +106,13 @@ class Project:
             return cls(matches[0])
         raise FileNotFoundError(f"Proje bulunamadı: {ref}")
 
+    @classmethod
+    def open_id(cls, pid: str) -> "Project":
+        """Yalnızca tam proje kimliğiyle açar (web API'si için: yol, `..` ve kısmi ad kabul edilmez)."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", pid) or not (projects_root() / pid / "project.json").exists():
+            raise FileNotFoundError(f"Proje bulunamadı: {pid}")
+        return cls(projects_root() / pid)
+
     @staticmethod
     def list_all() -> list[ProjectInfo]:
         out = []
@@ -271,7 +278,12 @@ class Project:
         return Path(path).resolve().relative_to(self.dir.resolve()).as_posix()
 
     def abs(self, rel: str) -> Path:
-        return (self.dir / rel).resolve()
+        """Göreli yolu proje klasörü içinde çözer; dışarı çıkan yol reddedilir."""
+        root = self.dir.resolve()
+        path = (root / rel).resolve()
+        if not path.is_relative_to(root):
+            raise ValueError(f"Yol proje klasörünün dışında: {rel}")
+        return path
 
     def new_render_path(self, kind: str = "final") -> Path:
         return self.renders_dir / f"{kind}-v{self.info.current_version:04d}-{int(time.time())}.mp4"

@@ -85,7 +85,7 @@ kart, ikon ve b-roll kalitesi sırada.
 
 | Diğer testler | Sonuç |
 |---|---|
-| Birim testleri | 110 / 110 geçiyor |
+| Birim testleri | 124 / 124 geçiyor |
 | Kenarı kesilmiş kelime (ses düzeyinden denetlenir) | 4 videoda 0 |
 | Ajanın art arda çalıştırılması (`qwen3.5:4b` 3 tur, `qwen3:8b` 1 tur) | Her turda toplam 0,2 sn çöp, kesilen sağlam cümle yok |
 
@@ -258,7 +258,7 @@ Tüm bileşenlerin listesi: [LICENSES.md](LICENSES.md).
 - [ ] **Kırpmayı hiç görülmemiş videolarda ölçmek.**
 - [x] **Altyazı bölünmesi:** sayısal ölçüm ve yeni bölücü ([sonuçlar](#altyazı-sonuçları)).
 - [ ] **Sıradaki:** kart, ikon ve b-roll kalitesini aynı yöntemle ölçüp iyileştirmek.
-- [ ] **Özel adlar:** yanlış tanınan adları düzelten sözlük.
+- [x] **Yazım düzeltme:** Transkript'te kelimeye çift tıkla, doğrusunu yaz; geçtiği her yerde ve altyazıda düzelir.
 - [x] **Kesimleri gözden geçirme:** Transkript → Kesimler listesi; her tekrar çekim/dolgu kesimi nedeniyle gösterilir, tek tıkla geri alınır.
 - [x] **Doğru anda animasyon:** kartlar yazdıkları kelimelerin, b-roll'lar etiketlendikleri ifadenin konuşmada GERÇEKTEN söylendiği ana bağlanır.
 - [x] **Shorts hikâye seçimi:** tek ardışık bölüm yerine hikâyeyi kuran cümleler; video hazırlık cümlesinde bitmez.

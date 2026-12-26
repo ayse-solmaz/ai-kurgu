@@ -29,7 +29,7 @@ function ScriptView({ s, brief }: { s: Senaryo; brief: Record<string, any> | nul
   return (
     <VStack gap={3}>
       <Heading level={4}>Senaryo</Heading>
-      {br.logline && <Text>{br.logline}</Text>}
+      {br.logline && <Text className="keep-case">{br.logline}</Text>}
       {tags.length > 0 && (
         <HStack gap={1} wrap="wrap">
           {tags.map((t) => (
@@ -45,7 +45,7 @@ function ScriptView({ s, brief }: { s: Senaryo; brief: Record<string, any> | nul
               <ListItem
                 key={b.slot}
                 startContent={<Icon icon={icon} color="secondary" />}
-                label={b.idea || kind}
+                label={b.idea ? <span className="keep-case">{b.idea}</span> : kind}
                 description={[kind, b.purpose, b.template].filter(Boolean).join(" · ")}
               />
             );
@@ -114,7 +114,7 @@ export function DirectorPanel({
           ))}
         </HStack>
         <TextArea label="Talimat" isLabelHidden rows={4} value={style} onChange={setStyle} placeholder="Nasıl bir video istiyorsun? Ton, tempo, görsel dil…" />
-        <Button label="Senaryoyu yeniden yaz ve kurgula" variant="primary" width="100%" isDisabled={busy || !style.trim()} onClick={() => runJob(api.direct(view.info.id, style))} />
+        <Button label="Senaryoyu yeniden yaz ve kurgula" width="100%" isDisabled={busy || !style.trim()} onClick={() => runJob(api.direct(view.info.id, style))} />
         <Text type="supporting" color="secondary">
           10-20 dk sürer · önceki hali Bilgi → Geri al ile döner
         </Text>
@@ -128,10 +128,10 @@ export function DirectorPanel({
       )}
 
       <Divider />
-      <Collapsible trigger={<Text color="secondary">Gelişmiş: ajan ayarları</Text>}>
+      <Collapsible defaultIsOpen={false} trigger={<Text color="secondary">Gelişmiş: ajan ayarları</Text>}>
         <VStack gap={3}>
           {Object.entries(cfg.agents).map(([key, a]) => (
-            <Collapsible key={key} trigger={<Text weight="medium">{a.title || key}</Text>}>
+            <Collapsible key={key} defaultIsOpen={false} trigger={<Text weight="medium">{a.title || key}</Text>}>
               <VStack gap={2}>
                 <TextArea
                   label="Sistem prompt'u"

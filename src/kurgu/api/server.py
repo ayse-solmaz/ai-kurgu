@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -21,11 +22,12 @@ from ..core.config import get_config, list_presets, load_preset, model_registry,
 from ..core.project_store import Project
 from ..core.timeline import CutReason, Timeline
 from .jobs import jobs
+from .security import DEV_ORIGINS, LocalGuard, reject_playlist, video_suffix
 
 app = FastAPI(title="AI Kurgu API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=list(DEV_ORIGINS),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -41,9 +43,12 @@ async def no_cache_html(request, call_next):
     return resp
 
 
+app.add_middleware(LocalGuard)  # en son eklenen en dışta çalışır: her istek önce buradan geçer
+
+
 def _project(pid: str) -> Project:
     try:
-        return Project.open(pid)
+        return Project.open_id(pid)
     except FileNotFoundError:
         raise HTTPException(404, "Proje bulunamadı")
 
@@ -157,6 +162,23 @@ def projects():
     return [i.model_dump() for i in Project.list_all()]
 
 
+@contextmanager
+def _upload(file: UploadFile, prefix: str):
+    """Yüklenen videoyu geçici klasöre yazar; video değilse 400. Klasör hata olsa da silinir."""
+    tmp_dir = Path(tempfile.mkdtemp(prefix=prefix))
+    try:
+        try:
+            tmp = tmp_dir / f"upload{video_suffix(file.filename)}"
+            with open(tmp, "wb") as f:
+                shutil.copyfileobj(file.file, f, length=1 << 20)
+            reject_playlist(tmp)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        yield tmp
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 @app.post("/api/projects")
 async def create_project(
     file: UploadFile = File(...),
@@ -169,13 +191,8 @@ async def create_project(
 ):
     if preset not in list_presets():
         raise HTTPException(400, f"Geçersiz preset: {preset}")
-    tmp_dir = Path(tempfile.mkdtemp(prefix="kurgu_up_"))
-    suffix = Path(file.filename or "video.mp4").suffix or ".mp4"
-    tmp = tmp_dir / f"upload{suffix}"
-    with open(tmp, "wb") as f:
-        shutil.copyfileobj(file.file, f, length=1 << 20)
-    project = pipeline.ingest(tmp, preset, name or Path(file.filename or "video").stem)
-    shutil.rmtree(tmp_dir, ignore_errors=True)
+    with _upload(file, "kurgu_up_") as tmp:
+        project = pipeline.ingest(tmp, preset, name or Path(file.filename or "video").stem)
 
     def run(progress):
         pipeline.ensure_proxy(project, progress)
@@ -232,7 +249,10 @@ def render_file(pid: str, name: str, download: bool = False):
 @app.get("/api/projects/{pid}/assets/{rel:path}")
 def asset_file(pid: str, rel: str):
     p = _project(pid)
-    path = p.abs(rel)
+    try:
+        path = p.abs(rel)
+    except ValueError:
+        raise HTTPException(404)
     if p.assets_dir.resolve() not in path.parents or not path.exists():
         raise HTTPException(404)
     return FileResponse(path)
@@ -276,11 +296,37 @@ def cut_words(pid: str, body: WordCut):
     return project_view(p)
 
 
+class WordText(BaseModel):
+    text: str
+    everywhere: bool = True
+
+
+@app.put("/api/projects/{pid}/words/{word_id}")
+def fix_word(pid: str, word_id: int, body: WordText):
+    """Yanlış tanınan kelimenin yazısını düzeltir (altyazıda da)."""
+    p = _project(pid)
+    tr = p.transcript()
+    if word_id not in tr.word_map():
+        raise HTTPException(404, "Kelime bulunamadı")
+    try:
+        changed = tr.fix_word(word_id, body.text, body.everywhere)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if changed:
+        p.save_transcript(tr)
+    return project_view(p)
+
+
 @app.put("/api/projects/{pid}/timeline")
 def put_timeline(pid: str, body: dict):
     p = _project(pid)
     note = body.pop("_note", "Arayüzden düzenleme")
-    tl = Timeline.model_validate(body)
+    try:
+        tl = Timeline.model_validate(body)
+        for rel in tl.asset_paths():
+            p.abs(rel)
+    except ValueError as e:
+        raise HTTPException(400, f"Geçersiz kurgu: {e}")
     p.save_timeline(tl, note=note)
     return project_view(p)
 
@@ -393,12 +439,9 @@ async def greenscreen_add(
     """Greenscreen klibi yükler; perde rengi otomatik bulunur ve silinir."""
     from ..generate.greenscreen import add_clip, keyed
 
-    tmp_dir = Path(tempfile.mkdtemp(prefix="kurgu_gs_"))
-    tmp = tmp_dir / Path(file.filename or "clip.mp4").name
-    with open(tmp, "wb") as f:
-        shutil.copyfileobj(file.file, f, length=1 << 20)
-    c = add_clip(tmp, name or tmp.stem, [t.strip() for t in triggers.split(",") if t.strip()], position, scale)
-    shutil.rmtree(tmp_dir, ignore_errors=True)
+    with _upload(file, "kurgu_gs_") as tmp:
+        c = add_clip(tmp, name or Path(file.filename or "klip").stem,
+                     [t.strip() for t in triggers.split(",") if t.strip()], position, scale)
     k = keyed(c)
     return {"id": c.id, "key_color": k["key_color"]}
 
@@ -465,8 +508,9 @@ def motion_template_preview(tid: str, body: dict | None = None):
 
 @app.get("/api/motion/preview/{name}")
 def motion_preview_file(name: str):
-    path = (project_root() / ".cache" / "motion_preview" / name).resolve()
-    if path.suffix != ".webm" or not path.exists():
+    folder = (project_root() / ".cache" / "motion_preview").resolve()
+    path = (folder / name).resolve()
+    if path.parent != folder or path.suffix != ".webm" or not path.exists():
         raise HTTPException(404)
     return FileResponse(path, media_type="video/webm")
 

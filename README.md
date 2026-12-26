@@ -84,7 +84,7 @@ Bu kısım test videolarında çalışıyor. Altyazı, kart, ikon ve b-roll kali
 
 | Diğer testler | Sonuç |
 |---|---|
-| Birim testleri | 92 / 92 geçiyor |
+| Birim testleri | 106 / 106 geçiyor |
 | Kenarı kesilmiş kelime (ses düzeyinden denetlenir) | 4 videoda 0 |
 | Ajanın art arda çalıştırılması (`qwen3.5:4b` 3 tur, `qwen3:8b` 1 tur) | Her turda toplam 0,2 sn çöp, kesilen sağlam cümle yok |
 

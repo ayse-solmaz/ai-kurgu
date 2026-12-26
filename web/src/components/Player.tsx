@@ -15,28 +15,64 @@ interface Props {
   onTime: (outT: number, srcT: number) => void;
 }
 
-/** Altyazı gruplarını backend'e benzer şekilde oluşturur (önizleme amaçlı). */
+type OutWord = Word & { os: number; oe: number };
+
+const SENT_END = /[.?!…:]$/;
+const PAUSE_MARK = /[,;]$/;
+const LEADS = new Set("bir ve ya veya çok daha en her bu şu o ne hem ama ancak fakat tek hiç yeni iki üç".split(" "));
+const TRAILS = new Set("da de mi mı mu mü ki ile için gibi kadar göre ise değil diye".split(" "));
+const bare = (s: string) => s.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]/gu, "");
+const isUpper = (s: string) => /^\p{Lu}/u.test(s);
+const textLength = (g: OutWord[]) => g.reduce((n, w) => n + w.text.length, g.length - 1);
+
+/** captions_ass.py içindeki _group_cost ile aynı kurallar: önizleme final videoyla aynı bölünmeli. */
+function groupCost(g: OutWord[], next: OutWord | undefined, maxWords: number) {
+  const last = g[g.length - 1];
+  const chars = textLength(g);
+  const seen = Math.max((next ? next.os : last.oe) - g[0].os, 0.01);
+  let cost = 1;
+  if (g.length === 1 && chars < 9 && maxWords > 1) cost += 2;
+  cost += 4 * Math.max(0, 0.5 - seen) + 0.15 * Math.max(0, chars / seen - 22);
+  cost += 0.8 * g.slice(0, -1).filter((w) => PAUSE_MARK.test(w.text)).length;
+  if (!next) return cost;
+  if (PAUSE_MARK.test(last.text)) return cost - 0.5;
+  if (LEADS.has(bare(last.text))) cost += 2.5;
+  if (TRAILS.has(bare(next.text))) cost += 2.5;
+  if (isUpper(last.text) && isUpper(next.text)) cost += 1.2;
+  return cost;
+}
+
 function captionGroups(words: Word[], tm: TimeMap, maxWords: number, maxChars: number) {
-  const vis = words
-    .filter((w) => !w.cut)
-    .map((w) => ({ ...w, os: tm.toOut(w.start) ?? tm.toOut((w.start + w.end) / 2) ?? 0, oe: tm.toOut(w.end) ?? 0 }));
-  const groups: (typeof vis)[] = [];
-  let cur: typeof vis = [];
-  let chars = 0;
-  for (const w of vis) {
-    const prev = cur[cur.length - 1];
-    if (
-      prev &&
-      (cur.length >= maxWords || chars + w.text.length + 1 > maxChars || w.os - prev.oe > 0.6 || /[.?!…:]$/.test(prev.text))
-    ) {
-      groups.push(cur);
-      cur = [];
-      chars = 0;
-    }
-    cur.push(w);
-    chars += w.text.length + 1;
+  const vis: OutWord[] = [];
+  for (const w of words) {
+    if (w.cut) continue;
+    const os = tm.toOut(w.start) ?? tm.toOut((w.start + w.end) / 2) ?? 0;
+    const oe = tm.toOut(w.end) ?? 0;
+    const prev = vis[vis.length - 1];
+    if (prev && /^['’]\p{L}/u.test(w.text) && !SENT_END.test(prev.text)) vis[vis.length - 1] = { ...prev, text: prev.text + w.text, oe };
+    else vis.push({ ...w, os, oe });
   }
-  if (cur.length) groups.push(cur);
+  const groups: OutWord[][] = [];
+  let start = 0;
+  for (let end = 1; end <= vis.length; end++) {
+    if (end < vis.length && vis[end].os - vis[end - 1].oe <= 0.6 && !SENT_END.test(vis[end - 1].text)) continue;
+    const part = vis.slice(start, end);
+    start = end;
+    const best = [{ cost: 0, from: 0 }];
+    for (let i = 1; i <= part.length; i++) {
+      let pick = { cost: Infinity, from: i - 1 };
+      for (let k = i - 1; k >= Math.max(0, i - maxWords); k--) {
+        const g = part.slice(k, i);
+        if (g.length > 1 && textLength(g) > maxChars) break;
+        const cost = best[k].cost + groupCost(g, part[i], maxWords);
+        if (cost <= pick.cost) pick = { cost, from: k };
+      }
+      best.push(pick);
+    }
+    const cuts: OutWord[][] = [];
+    for (let i = part.length; i > 0; i = best[i].from) cuts.unshift(part.slice(best[i].from, i));
+    groups.push(...cuts);
+  }
   return groups;
 }
 

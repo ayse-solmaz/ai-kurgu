@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 from ..core.config import CaptionCfg
 from ..core.timeline import TimeMap, Transcript
@@ -81,6 +82,9 @@ def map_words(tr: Transcript, tm: TimeMap) -> list[OutWord]:
         r = tm.range_to_out(w.start, w.end)
         if r is None:
             continue
+        if out and re.match(r"['’]\w", w.text) and not out[-1].text.endswith(_SENT_END):
+            out[-1] = OutWord(out[-1].text + w.text, out[-1].start, round(r[1], 3))  # "Enstitüsü" + "'ndeki"
+            continue
         out.append(OutWord(w.text, round(r[0], 3), round(r[1], 3)))
     # Zaman damgası düzeltme: çakışmaları gider
     for a, b in zip(out, out[1:]):
@@ -92,25 +96,79 @@ def map_words(tr: Transcript, tm: TimeMap) -> list[OutWord]:
 _SENT_END = (".", "?", "!", "…", ":")
 
 
+# Kendinden sonraki kelimeye bağlı olanlar satır sonunda, öncekine bağlı olanlar satır başında kalmamalı
+_LEADS = {"bir", "ve", "ya", "veya", "çok", "daha", "en", "her", "bu", "şu", "o", "ne", "hem", "ama", "ancak", "fakat",
+          "tek", "hiç", "yeni", "iki", "üç"}
+_TRAILS = {"da", "de", "mi", "mı", "mu", "mü", "ki", "ile", "için", "gibi", "kadar", "göre", "ise", "değil", "diye"}
+_PAUSE_MARK = re.compile(r"[,;]\W*$")
+
+
+def _bare(text: str) -> str:
+    return re.sub(r"\W", "", text.replace("I", "ı").replace("İ", "i").lower())
+
+
+def _group_cost(g: list[OutWord], nxt: OutWord | None, until: float, max_words: int) -> float:
+    """Bir altyazının kusuru. nxt: aynı cümlede hemen ardından gelen kelime (yoksa None: sonda bölmek serbest)."""
+    cost = 1.0  # gereksiz bölme de kusurdur
+    chars = sum(len(w.text) for w in g) + len(g) - 1
+    seen = max(until - g[0].start, 0.01)
+    if len(g) == 1 and chars < 9 and max_words > 1:
+        cost += 2.0  # tek kısa kelime yanıp söner
+    cost += 4.0 * max(0.0, 0.5 - seen)
+    cost += 0.15 * max(0.0, chars / seen - 22)  # okunamayacak kadar hızlı
+    cost += sum(0.8 for w in g[:-1] if _PAUSE_MARK.search(w.text))
+    if nxt is None:
+        return cost
+    last = g[-1].text
+    if _PAUSE_MARK.search(last):
+        return cost - 0.5
+    if _bare(last) in _LEADS:
+        cost += 2.5
+    if _bare(nxt.text) in _TRAILS:
+        cost += 2.5
+    if last[:1].isupper() and nxt.text[:1].isupper():
+        cost += 1.2  # özel ad ikiye bölünmesin
+    return cost
+
+
 def group_words(words: list[OutWord], max_words: int, max_chars: int, max_gap: float = 0.6) -> list[list[OutWord]]:
+    """Kelimeleri altyazılara böler. Cümle sonu ve uzun duraklama kesin sınırdır; arada kalan parça için bütün
+    bölünmeler karşılaştırılır, kusuru en az olan seçilir."""
     groups: list[list[OutWord]] = []
-    cur: list[OutWord] = []
-    chars = 0
-    for w in words:
-        if cur:
-            gap = w.start - cur[-1].end
-            too_long = len(cur) >= max_words or chars + 1 + len(w.text) > max_chars
-            if too_long or gap > max_gap or cur[-1].text.endswith(_SENT_END):
-                groups.append(cur)
-                cur, chars = [], 0
-        cur.append(w)
-        chars += len(w.text) + (1 if chars else 0)
-    if cur:
-        groups.append(cur)
+    start = 0
+    for end in range(1, len(words) + 1):
+        if end < len(words) and words[end].start - words[end - 1].end <= max_gap and not words[end - 1].text.endswith(_SENT_END):
+            continue
+        part = words[start:end]
+        start = end
+        best: list[tuple[float, int]] = [(0.0, 0)]  # ilk i kelimenin en düşük kusuru, son grubun başlangıcı
+        for i in range(1, len(part) + 1):
+            options = []
+            for k in range(i - 1, max(-1, i - 1 - max_words), -1):
+                g = part[k:i]
+                if len(g) > 1 and sum(len(w.text) for w in g) + len(g) - 1 > max_chars:
+                    break
+                nxt = part[i] if i < len(part) else None
+                options.append((best[k][0] + _group_cost(g, nxt, nxt.start if nxt else g[-1].end, max_words), k))
+            best.append(min(options))
+        cuts, i = [], len(part)
+        while i:
+            cuts.append(part[best[i][1]:i])
+            i = best[i][1]
+        groups += reversed(cuts)
     return groups
 
 
 # --------------------------------------------------------------------------- ASS üretimi
+
+
+def _anchor(cfg: CaptionCfg, h: int) -> tuple[int, int]:
+    """Altyazının ASS hizası ve dikey boşluğu."""
+    if cfg.position == "center":
+        return 2, int(h * 0.27)
+    if cfg.position == "top":
+        return 8, max(cfg.margin_v, int(h * 0.08))
+    return 2, cfg.margin_v
 
 
 def _styles(cfg: CaptionCfg, w: int, h: int) -> list[str]:
@@ -121,12 +179,7 @@ def _styles(cfg: CaptionCfg, w: int, h: int) -> list[str]:
             f"{border_style},{outline},{shadow},{align},{ml},{mr},{mv},1"
         )
 
-    if cfg.position == "center":
-        align, mv = 2, int(h * 0.27)
-    elif cfg.position == "top":
-        align, mv = 8, max(cfg.margin_v, int(h * 0.08))
-    else:
-        align, mv = 2, cfg.margin_v
+    align, mv = _anchor(cfg, h)
     base = min(w, h)
     side = int(w * 0.07)
     black = ass_color("#000000")
@@ -159,7 +212,7 @@ def _highlight(t: str, cfg: CaptionCfg, hl: str) -> str:
     end = _reset(cfg)
     pop = r"\fscx110\fscy110\t(0,100,\fscx100\fscy100)"
     if cfg.highlight_mode == "pill":
-        # Apple tarzı: kelimenin arkasında renkli kapsül. Kalın kenarlık (\bord) + bulanıklık
+        # Yazı tipi dosyası bulunamazsa kullanılan yedek (asıl çizim: _pill_events). Kalın kenarlık (\bord) + bulanıklık
         # köşeleri yumuşatır; kenarlık rengi vurgu rengi olur.
         pad = max(6, int(cfg.size * 0.22))
         gap = rf"{{\fscx45}}\h{end}"  # kapsül komşu kelimelere değmesin
@@ -185,7 +238,54 @@ def _fit(line: str, texts: list[str], cfg: CaptionCfg, width: int) -> str:
     return f"{{\\fscx{fit}}}" + line
 
 
-def _caption_events(words: list[OutWord], cfg: CaptionCfg, width: int = 1080) -> list[str]:
+@lru_cache(maxsize=16)
+def _font(family: str, weight: int):
+    """(yazı tipi, 1000 birimlik satır yüksekliği): ölçüm için; dosyası yoksa None.
+    libass boyutu, OS/2 tablosundaki Windows çıkış + iniş değerine göre yorumlar."""
+    from fontTools.ttLib import TTFont
+    from PIL import ImageFont
+
+    from ..core.config import get_config
+
+    cfg = get_config()
+    path = cfg.path(cfg.render.fonts_dir) / f"{family.lower().replace(' ', '-')}-{weight}.ttf"
+    if not path.exists():
+        return None
+    with TTFont(str(path)) as f:
+        line = (f["OS/2"].usWinAscent + f["OS/2"].usWinDescent) * 1000 / f["head"].unitsPerEm
+    return ImageFont.truetype(str(path), 1000), line
+
+
+def _pill_events(texts: list[str], active: int, s: float, e: float, cfg: CaptionCfg, width: int, height: int,
+                 font) -> list[str]:
+    """Konuşulan kelimenin altına düzgün kapsül çizer. Yazı satırı sabit kalır, yalnızca kapsül yer değiştirir."""
+    font, line_height = font
+    unit = cfg.size / line_height
+    line = " ".join(texts)
+    full = font.getlength(line) * unit
+    fit = min(1.0, width * 0.84 / full)
+    left = width / 2 - full * fit / 2
+    before = " ".join(texts[:active]) + (" " if active else "")
+    x0 = left + font.getlength(before) * unit * fit
+    x1 = left + font.getlength(before + texts[active]) * unit * fit
+    align, mv = _anchor(cfg, height)
+    cy = mv + cfg.size / 2 if align == 8 else height - mv - cfg.size / 2
+    pad = font.getlength(" ") * unit * fit * 0.62  # komşu kelimeye değmez
+    w, h = round(x1 - x0 + 2 * pad), round(cfg.size * 0.98)
+    r = min(round(h * 0.32), w // 2)
+    c = round(r * 0.45)  # köşe eğrisinin denetim noktası
+    shape = (f"m {r} 0 l {w - r} 0 b {w - c} 0 {w} {c} {w} {r} l {w} {h - r} b {w} {h - c} {w - c} {h} {w - r} {h} "
+             f"l {r} {h} b {c} {h} 0 {h - c} 0 {h - r} l 0 {r} b 0 {c} {c} 0 {r} 0")
+    span = f"{ass_time(s)},{ass_time(e)},Caption,,0,0,0,,"
+    pill = (rf"{{\an5\pos({(x0 + x1) / 2:.1f},{cy:.1f})\bord0\shad0\blur0.6\1c{ass_color(cfg.highlight)}"
+            rf"\fscy88\t(0,80,\fscy100)\p1}}{shape}")
+    scale = rf"\fscx{round(fit * 100)}" if fit < 1 else ""
+    normal = rf"\blur{cfg.blur:g}\3a&H{cfg.outline_alpha:02X}&"
+    parts = [rf"{{\blur0\3a&HFF&}}{t}{{{normal}}}" if j == active else t for j, t in enumerate(texts)]
+    return [f"Dialogue: 0,{span}{pill}", f"Dialogue: 1,{span}{{\\q2{scale}{normal}}}{' '.join(parts)}"]
+
+
+def _caption_events(words: list[OutWord], cfg: CaptionCfg, width: int = 1080, height: int = 1920) -> list[str]:
     events: list[str] = []
     groups = group_words(words, cfg.max_words, cfg.max_chars)
     hl = ass_color(cfg.highlight)
@@ -195,6 +295,7 @@ def _caption_events(words: list[OutWord], cfg: CaptionCfg, width: int = 1080) ->
         return ass_escape(text)
 
     soft = rf"{{\blur{cfg.blur:g}}}" if cfg.blur else ""
+    pill_font = _font(cfg.font, cfg.weight) if cfg.highlight_mode == "pill" else None
 
     for gi, g in enumerate(groups):
         g_start = g[0].start
@@ -212,6 +313,9 @@ def _caption_events(words: list[OutWord], cfg: CaptionCfg, width: int = 1080) ->
                 s = g_start if i == 0 else w.start
                 e = g[i + 1].start if i + 1 < len(g) else g_end
                 if e - s < 0.02:
+                    continue
+                if pill_font:
+                    events += _pill_events(texts, i, s, e, cfg, width, height, pill_font)
                     continue
                 parts = []
                 for j, t in enumerate(texts):
@@ -284,7 +388,7 @@ def build_ass(
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
-    events = _caption_events(words, cfg, width) if cfg.enabled else []
+    events = _caption_events(words, cfg, width, height) if cfg.enabled else []
     events += _text_events(texts or [], width, height, cfg.uppercase)
     return "\n".join(header + events) + "\n"
 

@@ -1,4 +1,5 @@
 from kurgu.core.config import CaptionCfg
+from kurgu.core.timeline import TimeMap, Transcript, Word
 from kurgu.render.captions_ass import (
     OutText,
     OutWord,
@@ -7,6 +8,7 @@ from kurgu.render.captions_ass import (
     build_ass,
     build_srt,
     group_words,
+    map_words,
     tr_upper,
 )
 from kurgu.render.reframe import fit_filter, piecewise_expr
@@ -55,3 +57,31 @@ def test_piecewise_and_fit():
     assert len(blur) == 4 and "gblur" in blur[1]
     same = fit_filter(1920, 1080, 1280, 720, "crop", None, "a", "b")
     assert len(same) == 1 and "crop" not in same[0]
+
+
+def _spoken(text, step=0.4):
+    return [OutWord(w, i * step, i * step + step - 0.05) for i, w in enumerate(text.split())]
+
+
+def _lines(text, max_words=3, max_chars=20):
+    return [" ".join(w.text for w in g) for g in group_words(_spoken(text), max_words, max_chars)]
+
+
+def test_caption_does_not_end_with_a_word_bound_to_the_next():
+    assert _lines("Hamuru yoğuran bir usta geldi.") == ["Hamuru yoğuran", "bir usta geldi."]
+    assert _lines("Ekmek yapmak için un gerekir.") == ["Ekmek yapmak için", "un gerekir."]
+
+
+def test_every_word_is_shown_once_and_limits_hold():
+    text = "Komşular her sabah taze ekmek ve simit almak için köşedeki fırına gider, sonra birlikte uzun uzun sohbet eder."
+    for mw, mc in ((1, 18), (2, 16), (3, 20), (6, 40)):
+        lines = _lines(text, mw, mc)
+        assert " ".join(lines) == text
+        assert all(len(x.split()) <= mw and (len(x) <= mc or " " not in x) for x in lines)
+
+
+def test_split_suffix_is_joined_to_its_word():
+    tr = Transcript(words=[Word(id=0, text="Bahçe", start=0, end=0.5), Word(id=1, text="Okulu", start=0.5, end=1.0),
+                           Word(id=2, text="'ndaki", start=1.4, end=1.6), Word(id=3, text="ağaç", start=1.7, end=2.0)],
+                    sentences=[], duration=2.0)
+    assert [w.text for w in map_words(tr, TimeMap([(0.0, 2.0)]))] == ["Bahçe", "Okulu'ndaki", "ağaç"]

@@ -67,7 +67,8 @@ Sonuçlar `eval/history.jsonl` dosyasına eklenir; değişiklikten önce ve sonr
 ## Kırpma sonuçları
 
 İlk hedef kesme ve biçmeydi: konuşmacının takılıp baştan aldığı denemeler gitsin, sağlam cümleler kalsın.
-Bu kısım test videolarında çalışıyor. Altyazı, kart, ikon ve b-roll kalitesi sırada.
+Bu kısım test videolarında çalışıyor. Altyazı bölünmesi de ölçülüp iyileştirildi ([aşağıda](#altyazı-sonuçları));
+kart, ikon ve b-roll kalitesi sırada.
 
 Ölçüm, her video için elle yazılmış "kalması gereken bölümler" listesine göre yapılır:
 
@@ -84,7 +85,7 @@ Bu kısım test videolarında çalışıyor. Altyazı, kart, ikon ve b-roll kali
 
 | Diğer testler | Sonuç |
 |---|---|
-| Birim testleri | 106 / 106 geçiyor |
+| Birim testleri | 110 / 110 geçiyor |
 | Kenarı kesilmiş kelime (ses düzeyinden denetlenir) | 4 videoda 0 |
 | Ajanın art arda çalıştırılması (`qwen3.5:4b` 3 tur, `qwen3:8b` 1 tur) | Her turda toplam 0,2 sn çöp, kesilen sağlam cümle yok |
 
@@ -98,6 +99,28 @@ Kendi videonla ölçmek için `scripts/eval_cuts.py` dosyasının başındaki a�
 ```powershell
 uv run python scripts/eval_cuts.py --stage agent    # kurallar + ajan
 uv run python scripts/watch_quality.py              # kod değiştikçe testleri ve puanı yeniden çalıştırır
+```
+
+## Altyazı sonuçları
+
+Altyazı bir cümleyi 3-6 kelimelik parçalara böler. Eskiden kelimeler sırayla doldurulup sınır gelince kesiliyordu;
+şimdi bütün bölünmeler karşılaştırılıp en az kusurlusu seçiliyor. Aynı 4 video, kural tabanlı kırpma:
+
+| Kusur | Shorts: önce | Shorts: şimdi | YouTube: önce | YouTube: şimdi |
+|---|---:|---:|---:|---:|
+| Tek kısa kelime yalnız kalıyor | 41 | **21** | 7 | **1** |
+| "bir", "ve", "en" gibi kelime sonda kalıyor | 52 | **6** | 16 | **0** |
+| "için", "değil" gibi kelime başa düşüyor | 6 | **2** | 5 | **0** |
+| 0,4 saniyeden kısa görünüyor | 7 | **2** | 4 | **2** |
+| Okunamayacak kadar hızlı geçiyor | 6 | 6 | 0 | 0 |
+| **Toplam kusur / altyazı sayısı** | **112 / 565** | **37 / 576** | **32 / 251** | **3 / 259** |
+
+**Sınırı:** Ölçü, bölücünün kurallarıyla aynı mantığı kullanıyor ve kurallar bu videolara bakılarak ayarlandı. Yalnızca
+bölünmeyi ölçer; yanlış tanınan kelimeler (özellikle özel adlar) altyazıya hâlâ geçiyor.
+
+```powershell
+uv run python scripts/eval_captions.py          # şimdiki bölücü
+uv run python scripts/eval_captions.py --old    # eski bölücü
 ```
 
 ## Özellikler
@@ -233,7 +256,9 @@ Tüm bileşenlerin listesi: [LICENSES.md](LICENSES.md).
 
 - [x] **Kesme ve biçme:** yeniden dinleme, kurallar ve kırpma ajanı; 4 videoda sayısal ölçüm ([sonuçlar](#kırpma-sonuçları)).
 - [ ] **Kırpmayı hiç görülmemiş videolarda ölçmek.**
-- [ ] **Sıradaki:** altyazı, kart, ikon ve b-roll kalitesini aynı yöntemle ölçüp iyileştirmek.
+- [x] **Altyazı bölünmesi:** sayısal ölçüm ve yeni bölücü ([sonuçlar](#altyazı-sonuçları)).
+- [ ] **Sıradaki:** kart, ikon ve b-roll kalitesini aynı yöntemle ölçüp iyileştirmek.
+- [ ] **Özel adlar:** yanlış tanınan adları düzelten sözlük.
 - [x] **Kesimleri gözden geçirme:** Transkript → Kesimler listesi; her tekrar çekim/dolgu kesimi nedeniyle gösterilir, tek tıkla geri alınır.
 - [x] **Doğru anda animasyon:** kartlar yazdıkları kelimelerin, b-roll'lar etiketlendikleri ifadenin konuşmada GERÇEKTEN söylendiği ana bağlanır.
 - [x] **Shorts hikâye seçimi:** tek ardışık bölüm yerine hikâyeyi kuran cümleler; video hazırlık cümlesinde bitmez.

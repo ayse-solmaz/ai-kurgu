@@ -1,3 +1,5 @@
+import re
+
 from kurgu.core.config import CaptionCfg, load_preset
 from kurgu.core.timeline import Cut, SourceInfo, Timeline, Transcript, Word
 from kurgu.generate.greenscreen import _phrase_hits, auto_place
@@ -23,13 +25,30 @@ def test_theme_applies_fonts_and_sizes():
     assert h.max_words > c.max_words  # yatay videoda satır başına daha çok kelime
 
 
-def test_pill_highlight_resets_with_blur():
+def test_pill_highlight_resets_with_blur(monkeypatch):
+    monkeypatch.setattr("kurgu.render.captions_ass._font", lambda *a: None)  # yazı tipi dosyası yoksa yedek vurgu
     c = apply_caption_theme(CaptionCfg(style="karaoke"), "apple", 1080, 1920)
     ass = build_ass([OutWord("Merhaba", 0, 0.5), OutWord("dünya", 0.5, 1.0)], c, 1080, 1920)
     line = [l for l in ass.splitlines() if l.startswith("Dialogue")][0]
     assert "\\bord" in line and "\\3a&H00&" in line  # opak kapsül
     assert "{\\r\\blur3}" in line  # vurgudan sonra yumuşak gölgeye dönüş
     assert "Style: Caption,Inter,80," in ass and ",700,0,0,0," in ass  # sayısal kalınlık
+
+
+def test_pill_is_drawn_under_the_spoken_word_and_text_stays_still(monkeypatch):
+    class Mono:  # her harf yarım em
+        def getlength(self, s):
+            return 500 * len(s)
+
+    monkeypatch.setattr("kurgu.render.captions_ass._font", lambda *a: (Mono(), 1000))
+    c = apply_caption_theme(CaptionCfg(style="karaoke"), "apple", 1080, 1920)
+    ass = build_ass([OutWord("Taze", 0, 0.5), OutWord("ekmek", 0.5, 1.0)], c, 1080, 1920)
+    ev = [l for l in ass.splitlines() if l.startswith("Dialogue")]
+    pills, lines = ev[::2], ev[1::2]
+    # satır 10 harf = 400 px, sol kenar 340; "Taze" 340-500, "ekmek" 540-740
+    assert "\\pos(420.0," in pills[0] and "\\pos(640.0," in pills[1] and all("\\p1}" in p for p in pills)
+    plain = [re.sub(r"\{.*?\}", "", l.split(",,", 2)[-1]) for l in lines]
+    assert plain[0] == plain[1] and plain[0].endswith("Taze ekmek")
 
 
 def test_preset_default_theme_and_set_theme():

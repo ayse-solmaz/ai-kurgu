@@ -6,6 +6,8 @@ __pycache__/
 
 # Kullanıcı verisi ve büyük dosyalar
 projects/
+scripts/cut_refs.json
+scripts/cut_baseline.json
 models_cache/
 samples/*.mp4
 samples/*.wav

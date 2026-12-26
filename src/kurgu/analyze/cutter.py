@@ -17,12 +17,101 @@ def _overlap(a: tuple[float, float], b: tuple[float, float]) -> float:
     return max(0.0, min(a[1], b[1]) - max(a[0], b[0]))
 
 
+def voiced_ranges(audio, vad: list[tuple[float, float]], drop_db: float = 16.0,
+                  beyond: float = 0.6) -> list[tuple[float, float]]:
+    """VAD bölgelerini sesin gerçekten duyulduğu yere taşır: uçlardaki sessizlik payı atılır; ses bölgenin dışında
+    kesintisiz sürüyorsa (VAD'in kaçırdığı kelime başı/sonu) en çok `beyond` sn dışarı uzanır."""
+    import numpy as np
+
+    from .audio_io import SR, load_wav16k
+
+    x, hop, out = load_wav16k(audio), int(0.02 * SR), []
+
+    def db(a: float, b: float):
+        seg = x[int(a * SR):int(b * SR)]
+        n = len(seg) // hop
+        return 20 * np.log10(np.sqrt((seg[:n * hop].reshape(n, hop) ** 2).mean(axis=1)) + 1e-6)
+
+    def run(levels, floor: float) -> int:
+        """Baştan başlayarak sesin sürdüğü kare sayısı; 160 ms'ye kadar düşüş sesi bitirmez
+        (patlamalı ünsüzde ağız kapanır: "kap bir" iki parça duyulur)."""
+        last, quiet = 0, 0
+        for k, v in enumerate(levels, 1):
+            last, quiet = (k, 0) if v > floor else (last, quiet + 1)
+            if quiet > 8:
+                break
+        return last
+
+    for i, (a, b) in enumerate(vad):
+        lv = db(a, b)
+        if not len(lv):
+            continue
+        floor = np.percentile(lv, 75) - drop_db
+        loud = np.flatnonzero(lv > floor)
+        lo, hi = a + loud[0] * 0.02, min(b, a + (loud[-1] + 1) * 0.02)
+        if lo - a < 0.04:
+            before = max(vad[i - 1][1] if i else 0.0, a - beyond)
+            lo = a - run(db(before, a)[::-1], floor) * 0.02
+        if b - hi < 0.04:
+            after = min(vad[i + 1][0] if i + 1 < len(vad) else len(x) / SR, b + beyond)
+            hi = b + run(db(b, after), floor) * 0.02
+        out.append((round(float(lo), 3), round(float(hi), 3)))
+    return out
+
+
+def bitten_words(audio, tr: Transcript, cuts: list[Cut], vad: list[tuple[float, float]], drop_db: float = 20.0,
+                 edge: float = 0.1, least: float = 0.06) -> list[tuple[str, float, float]]:
+    """Denetim: sessizlik diye kesilen ama içinde tutulan bir kelimenin sesi olan yerler (kelime, başlangıç, süre).
+
+    VAD'e değil ses düzeyine bakar; VAD'in kaçırdığı kelimeyi VAD ile ölçen puan da göremez. Eşik, kaydın kendi
+    konuşma düzeyine göredir. `edge` kelime zamanının payı, `least` sayılmaya değer en kısa sestir."""
+    import numpy as np
+
+    from .audio_io import SR, load_wav16k
+
+    x, hop = load_wav16k(audio), int(0.02 * SR)
+    n = len(x) // hop
+    lv = 20 * np.log10(np.sqrt((x[:n * hop].reshape(n, hop) ** 2).mean(axis=1)) + 1e-6)
+    spoken = [lv[int(a / 0.02):int(b / 0.02)] for a, b in vad]
+    if not spoken:
+        return []
+    loud = lv > np.percentile(np.concatenate(spoken), 75) - drop_db
+    dropped = [(w.start, w.end) for w in tr.words if w.is_filler or w.is_stutter or w.is_retake]
+    silent = [(c.start, c.end) for c in cuts if c.reason in (CutReason.silence, CutReason.trim)]
+    out = []
+    for w in tr.words:
+        if (w.start, w.end) in dropped:
+            continue
+        span = intersect([(max(0.0, w.start - edge), w.end + edge)], silent)
+        for a, b in intersect(span, complement(merge_ranges(dropped), 0.0, tr.duration or w.end + 1)):
+            hits = np.flatnonzero(loud[int(round(a / 0.02)):int(round(b / 0.02))])
+            if len(hits) * 0.02 >= least:
+                out.append((w.text, round(a + float(hits[0]) * 0.02, 2), round(len(hits) * 0.02, 2)))
+    return out
+
+
+def _reach(keep: list[tuple[float, float]], voiced: list[tuple[float, float]],
+           words: list[tuple[float, float]], far: float = 0.35) -> list[tuple[float, float]]:
+    """Whisper kelimenin ucunu erken bitirebilir / geç başlatabilir. Aynı seste, araya başka kelime girmeden
+    `far` saniye içinde bitiyorsa kenar sesin gerçek ucuna taşınır."""
+    out = []
+    for a, b in keep:
+        for x, y in voiced:
+            if x < b < y and y - b <= far and not any(b - 0.05 <= s < y and e > b + 0.05 for s, e in words):
+                b = y
+            if x < a < y and a - x <= far and not any(x < e <= a + 0.05 and s < a - 0.05 for s, e in words):
+                a = x
+        out.append((a, b))
+    return merge_ranges(out)
+
+
 def build_cleanup_cuts(
     tr: Transcript,
     duration: float,
     cfg: CleanupCfg,
     vad: list[tuple[float, float]] | None = None,
     onset_pad: float = 0.20,
+    voiced: list[tuple[float, float]] | None = None,
 ) -> list[Cut]:
     """Tutulacak konuşmayı belirler, geri kalanı gerekçesiyle birlikte kesim olarak döndürür.
 
@@ -45,12 +134,14 @@ def build_cleanup_cuts(
 
     if vad:
         # VAD konuşmanın başlangıcını geç yakalayabiliyor (yumuşak ünsüzler: s, f, h, p): başlangıçta daha geniş pay,
-        # yoksa sessizlik kesimi kelimenin ilk hecesini yer ("Peki" -> "eki")
-        vad_wide = merge_ranges([(a - onset_pad, b + 0.12) for a, b in vad])
+        # yoksa sessizlik kesimi kelimenin ilk hecesini yer ("Peki" -> "eki"). Ölçülen ses VAD'den genişse o geçerlidir.
+        vad_wide = merge_ranges([(a - onset_pad, b + 0.12) for a, b in vad] + list(voiced or []))
         clipped = intersect(keep, vad_wide)
         # VAD bir kelimeyi tamamen kaçırdıysa kelimeyi yine de koru
         lost = [r for r in keep if not any(_overlap(r, c) > 0 for c in clipped)]
         keep = merge_ranges(clipped + lost)
+    if voiced:
+        keep = _reach(keep, voiced, [(w.start, w.end) for w in tr.words])
     protected = list(keep)  # kesimlerin asla dokunmayacağı konuşma
     if vad and not cfg.remove_unworded_speech:
         keep = merge_ranges(keep + list(vad))

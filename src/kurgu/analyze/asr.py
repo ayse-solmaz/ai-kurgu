@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -70,11 +71,26 @@ def transcribe(
         if progress:
             progress(min(seg.end / total, 1.0), seg.text.strip()[:60])
 
+    words = join_suffixes(words)
     sentences = build_sentences(words)
     return Transcript(language=info.language, duration=float(info.duration or 0), words=words, sentences=sentences)
 
 
 _SENT_END = (".", "?", "!", "…")
+
+
+def join_suffixes(words: list[Word]) -> list[Word]:
+    """Whisper'ın böldüğü ekleri kelimesine bağlar: "e" + "-ticaretini", "%50" + "'si"."""
+    out: list[Word] = []
+    for w in words:
+        if out and re.match(r"[-'’]\w", w.text) and w.start - out[-1].end < 0.3:
+            p = out[-1]
+            out[-1] = p.model_copy(update={"text": p.text + w.text, "end": max(p.end, w.end), "prob": min(p.prob, w.prob)})
+        else:
+            out.append(w)
+    for i, w in enumerate(out):
+        w.id = i
+    return out
 
 
 def build_sentences(words: list[Word], max_pause: float = 1.2, max_words: int = 30) -> list[Sentence]:

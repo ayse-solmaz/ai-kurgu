@@ -8,11 +8,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
-from .analyze.cutter import build_cleanup_cuts, summarize_cuts
+from .analyze.cutter import build_cleanup_cuts, summarize_cuts, voiced_ranges
 from .analyze.fillers import analyze_disfluencies
 from .core.config import load_preset
 from .core.project_store import Project
-from .core.timeline import SourceInfo, Timeline
+from .core.timeline import CutReason, SourceInfo, Timeline
 from .ingest.probe import extract_audio, make_proxy, probe_source
 
 Progress = Callable[[str, float, str], None]
@@ -76,9 +76,20 @@ def analyze(project: Project, progress: Progress = _noop, force: bool = False) -
         project.save_analysis("vad", regions)
         progress("vad", 1.0, f"{len(regions)} konuşma bölgesi")
 
+    if force or not project.has_analysis("relisten"):
+        from .analyze.relisten import repair, suspicious, whisper_listener
+
+        regions = [tuple(r) for r in project.load_analysis("vad", [])]
+        voiced = voiced_ranges(project.audio, regions)
+        if suspicious(tr, regions, voiced):
+            progress("asr", 0.95, "anlaşılmayan bölümler yeniden dinleniyor")
+        fixed = repair(tr, regions, whisper_listener(project.audio), voiced=voiced)
+        project.save_analysis("relisten", fixed)
+        stats["relistened"] = len(fixed)
+
     tr.sentences = asr.build_sentences(tr.words)  # noktalama/duraklamaya göre yeniden kur
     c = preset.cleanup
-    stats = analyze_disfluencies(tr, c.remove_fillers, c.remove_stutters, c.remove_retakes)
+    stats |= analyze_disfluencies(tr, c.remove_fillers, c.remove_stutters, c.remove_retakes)
     project.save_transcript(tr)
     stats["words"] = len(tr.words)
     stats["language"] = tr.language
@@ -94,10 +105,46 @@ def plan_cleanup(project: Project, preset_name: str | None = None) -> Timeline:
     if info.has_audio and project.has_analysis("transcript"):
         tr = project.transcript()
         vad_regions = [tuple(r) for r in project.load_analysis("vad", [])]
-        tl.cuts = build_cleanup_cuts(tr, info.duration, preset.cleanup, vad_regions or None)
+        tl.cuts = build_cleanup_cuts(tr, info.duration, preset.cleanup, vad_regions or None,
+                                     voiced=voiced_ranges(project.audio, vad_regions))
     project.save_timeline(tl, note="Otomatik temizlik: sessizlik, dolgu, kekeleme, tekrar çekim")
     project.set_status("planned")
     return tl
+
+
+def refine_cuts(project: Project, progress: Progress = _noop) -> list[str]:
+    """Kırpma ajanı: kuralların bıraktığı başarısız denemeleri araçlarla çözer, kesimleri yeniden kurar.
+    Elle kesim yapılmışsa dokunmaz."""
+    from .agent import cut_agent
+
+    preset = load_preset(project.info.preset)
+    if not (preset.cleanup.remove_retakes and project.has_analysis("transcript")):
+        return []
+    tl = project.timeline()
+    if any(c.reason == CutReason.manual for c in tl.cuts):
+        return []
+    tr = project.transcript()
+    s = cut_agent.CutSession.from_marks(tr)
+    before = set(s.cut)
+    if not cut_agent.problems(s):  # ölçülen sorun yoksa model çağırmaya gerek yok
+        return []
+    cut_agent.run(s, progress=progress)
+    project.save_analysis("cut_agent", {"log": s.log, "trace": s.trace, "left": cut_agent.problems(s)})
+    if s.cut != before:
+        cut_agent.apply(s)
+        project.save_transcript(tr)
+        vad = [tuple(r) for r in project.load_analysis("vad", [])]
+        tl.cuts = build_cleanup_cuts(tr, tl.source.duration, preset.cleanup, vad or None,
+                                     voiced=voiced_ranges(project.audio, vad))
+        project.save_timeline(tl, note="Kırpma ajanı: " + "; ".join(s.log)[:200])
+    return s.log
+
+
+def _try_refine(project: Project, progress: Progress = _noop) -> None:
+    try:
+        refine_cuts(project, progress)
+    except Exception as e:  # ajan çalışmazsa kural tabanlı kesimler geçerli kalır
+        progress("plan", 0.05, f"kırpma ajanı atlandı: {e}"[:80])
 
 
 def track_faces(project: Project, tl: Timeline, progress: Progress = _noop) -> Timeline:
@@ -132,6 +179,7 @@ def smart(
     """LLM planı + yüz takibi + b-roll üretimi. Yeni timeline sürümü kaydeder."""
     from .agent.planner import smart_plan
 
+    _try_refine(project, progress)
     tl = smart_plan(project, progress, instruction)
     tl = track_faces(project, tl, progress)
     report: dict = {}
@@ -163,6 +211,7 @@ def auto(
     `instruction` verilmezse agents.yaml'daki varsayılan stil kullanılır."""
     from .agent.director import run_director
 
+    _try_refine(project, progress)
     tl = project.timeline()
     tl = track_faces(project, tl, progress)
     if tl.reframe.keys:

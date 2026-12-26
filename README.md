@@ -22,7 +22,9 @@ Hiçbir bulut LLM'i veya ücretli API kullanılmaz. Her şey yerelde, açık ağ
 ```
 video ─► ingest (ffprobe, proxy, 16 kHz ses)
       ─► analiz: faster-whisper (kelime zaman damgaları) · Silero VAD · dolgu/kekeleme/tekrar çekim · yüz takibi · Qwen3-VL sahne tarifi
-      ─► temizlik: sessizlik + dolgu + tekrar çekim kesimi (kural tabanlı, LLM ile doğrulama)
+      ─► yeniden dinleme: sesin yazıya uymadığı bölümler parça parça tekrar yazıya dökülür
+      ─► temizlik: sessizlik + dolgu + tekrar çekim kesimi (kurallar)
+      ─► kırpma ajanı: kuralların bıraktığı başarısız denemeleri araçlarla çözer
       ─► senarist (Qwen3 30B-A3B): brif + sahne planı (metnin tamamını görerek)
       ─► uygulayıcı ajanlar: b-roll sanat yönetmeni · animasyon tasarımcısı · yazı · greenscreen/CTA · besteci
       ─► kod tabanlı kalite kapıları (sayı doğrulama, anlamsız kart eleme, dağılım dengesi, yüz bölgesinden kaçınma)
@@ -62,12 +64,48 @@ uv run python scripts/eval.py --fix    # düzeltilebilenleri de düzelt
 
 Sonuçlar `eval/history.jsonl` dosyasına eklenir; değişiklikten önce ve sonra ortalama puan karşılaştırılır.
 
+## Kırpma sonuçları
+
+İlk hedef kesme ve biçmeydi: konuşmacının takılıp baştan aldığı denemeler gitsin, sağlam cümleler kalsın.
+Bu kısım test videolarında çalışıyor. Altyazı, kart, ikon ve b-roll kalitesi sırada.
+
+Ölçüm, her video için elle yazılmış "kalması gereken bölümler" listesine göre yapılır:
+
+- **çöp:** kesilmesi gerekirken videoda kalan konuşma
+- **kayıp:** kalması gerekirken kesilen konuşma
+
+| Test videosu | Ham süre | Kırpılmış | Çöp: önce | Çöp: yalnızca kurallar | Çöp: kurallar + ajan | Kayıp: son durum |
+|---|---:|---:|---:|---:|---:|---:|
+| Video 1 | 176 sn | 96 sn | 24,1 sn | 6,0 sn | **0,0 sn** | 0,6 sn |
+| Video 2 | 354 sn | 180 sn | 27,9 sn | 11,7 sn | **0,0 sn** | 1,6 sn |
+| Video 3 | 305 sn | 113 sn | 0,8 sn | 0,0 sn | **0,0 sn** | 1,6 sn (önce 5,0 sn) |
+| Video 4 | 283 sn | 125 sn | ölçülmedi | 1,3 sn | **0,2 sn** | 1,4 sn |
+| **Toplam** | **1118 sn** | **513 sn** | | **19,0 sn** | **0,2 sn** | **5,2 sn** |
+
+| Diğer testler | Sonuç |
+|---|---|
+| Birim testleri | 92 / 92 geçiyor |
+| Kenarı kesilmiş kelime (ses düzeyinden denetlenir) | 4 videoda 0 |
+| Ajanın art arda çalıştırılması (`qwen3.5:4b` 3 tur, `qwen3:8b` 1 tur) | Her turda toplam 0,2 sn çöp, kesilen sağlam cümle yok |
+
+**Bu sayılar neyi göstermiyor:** Yalnızca 4 Türkçe video var ve kurallar aynı videolara bakılarak geliştirildi;
+hiç görülmemiş bir videoda sonuç daha kötü olabilir. Referanslar dökümden elle yazıldı. Sayılar kurgunun
+tamamını değil, yalnızca kırpmayı ölçer.
+
+Videolar, dökümleri ve referans dosyaları kişisel olduğu için depoda yok. Testlerdeki cümleler uydurmadır.
+Kendi videonla ölçmek için `scripts/eval_cuts.py` dosyasının başındaki açıklamaya bak:
+
+```powershell
+uv run python scripts/eval_cuts.py --stage agent    # kurallar + ajan
+uv run python scripts/watch_quality.py              # kod değiştikçe testleri ve puanı yeniden çalıştırır
+```
+
 ## Özellikler
 
 | Alan | Ne yapıyor |
 |---|---|
 | Transkript | faster-whisper large-v3-turbo, kelime kelime zaman damgası |
-| Temizlik | Sessizlik (Silero VAD), "ııı/eee/hmm" dolguları, "ben ben" kekelemeleri, "bir daha / pardon / baştan" ile başlayan tekrar çekimler |
+| Temizlik | Sessizlik (Silero VAD), "ııı/eee/hmm" dolguları, "ben ben" kekelemeleri, "bir daha / pardon / baştan" ile başlayan tekrar çekimler; kalan başarısız denemeleri araç kullanan kırpma ajanı çözer ([sonuçlar](#kırpma-sonuçları)) |
 | Shorts | 9:16, en fazla 60 sn. Uzun videodan hikâyeyi kuran cümleler seçilir (açılış, sorun, çözüm, sonuç; ardışık olmak zorunda değil); önceki cümleye bağlı veya yarım kalan cümleler kodla tamamlanır ya da çıkarılır. Yüz takipli dikey kadraj (OpenCV YuNet) |
 | Senaryo | Video profili (tempo, enerji, tür, ton) + senarist ajanı; sahne başına karar, kodla dengelenen dağılım |
 | B-roll | Yerel FLUX.1-schnell (OpenVINO INT4) + Ken Burns hareketi; isteğe bağlı bulut GPU worker veya Pexels/Pixabay yedeği |
@@ -97,8 +135,9 @@ konuşmacılı, 3-5 dakikalık iki video üzerinde tam otomatik kurgu (Shorts ve
   geçmesini engeller (uyku, işi saatlerce durdurabiliyordu).
 - **Bellek.** Qwen3 30B-A3B ~18.6 GB. 16 GB RAM'li bilgisayarda çalışmaz; uygulama o zaman qwen3:8b'ye düşer.
 - **Shorts seçimi LLM'e bağlı:** cümleler arası anlam bağı ("bu sorun" gibi önceki bir cümleye gönderme) her zaman yakalanmıyor.
-- **Tekrar çekim tespiti kural tabanlı** ve Türkçe konuşma kalıplarına göre ayarlandı. Başka dillerde veya
+- **Tekrar çekim tespiti** Türkçe konuşma kalıplarına göre ayarlandı ve 4 videoda ölçüldü. Başka dillerde veya
   farklı konuşma tarzlarında kaçırabilir ya da fazla kesebilir.
+- **Döküm hatasız değil:** konuşma tanıma bazı kelimeleri yanlış yazıyor ya da atlıyor; bu, altyazıya da yansır.
 - **Müzik üretimi yavaş:** Intel iGPU'da (XPU) PyTorch sürücü hatası nedeniyle ACE-Step işlemcide çalışıyor,
   60 saniyelik parça ~4 dakika.
 - **Az denenen kısımlar:** bulut GPU worker, yerel metinden videoya (Wan), Chatterbox dış ses, stok video
@@ -192,11 +231,14 @@ Tüm bileşenlerin listesi: [LICENSES.md](LICENSES.md).
 
 Öncelik sırasına yakın:
 
+- [x] **Kesme ve biçme:** yeniden dinleme, kurallar ve kırpma ajanı; 4 videoda sayısal ölçüm ([sonuçlar](#kırpma-sonuçları)).
+- [ ] **Kırpmayı hiç görülmemiş videolarda ölçmek.**
+- [ ] **Sıradaki:** altyazı, kart, ikon ve b-roll kalitesini aynı yöntemle ölçüp iyileştirmek.
 - [x] **Kesimleri gözden geçirme:** Transkript → Kesimler listesi; her tekrar çekim/dolgu kesimi nedeniyle gösterilir, tek tıkla geri alınır.
 - [x] **Doğru anda animasyon:** kartlar yazdıkları kelimelerin, b-roll'lar etiketlendikleri ifadenin konuşmada GERÇEKTEN söylendiği ana bağlanır.
 - [x] **Shorts hikâye seçimi:** tek ardışık bölüm yerine hikâyeyi kuran cümleler; video hazırlık cümlesinde bitmez.
 - [ ] **Kesimleri uygulamadan önce onaylatmak:** şu an kesimler önce uygulanıyor, sonra geri alınabiliyor; isteğe bağlı "önce sor" modu.
-- [ ] **Daha çeşitli test videoları:** değerlendirme şu an 2 farklı Türkçe konuşmalı videoyla yapılıyor; farklı konuşmacı, konu, uzunluk ve dillerde videolar eklenmeli.
+- [ ] **Daha çeşitli test videoları:** tam kurgu 2, kırpma 4 Türkçe konuşmalı videoyla değerlendiriliyor; farklı konuşmacı, konu, uzunluk ve dillerde videolar eklenmeli.
 - [x] **İkon seçimi:** elle yazılmış eş anlamlı listesi kaldırıldı; model her kart için Iconify adayları arasından anlama göre seçer, aday yoksa kendisi başka adlar önerir. Aynı projede 3 tekrarlı ölçümde 30 seçimin 29'u anlamlı; zor kavramlarda (ör. "microbe") ara sıra uygun ikon bulunamayıp kart çıkarılıyor.
 - [ ] **Senaryo kalitesi:** kullanıcının arayüzde yaptığı düzeltmeleri (silinen b-roll, geri alınan kesim, değiştirilen yazı) kaydedip küçük bir modeli (Qwen3 4B/8B) bu dar işler için LoRA ile ince ayarlamak.
 - [x] **İçeriğe göre animasyon sayısı:** sayı, süreç, uyarı, karşılaştırma içeren cümlelere göre hedef belirlenir.

@@ -188,3 +188,109 @@ def test_rephrased_retake_split_by_asr_is_detected():
     first, *rest = tr.sentences
     assert all(tr.words[i].is_retake for i in first.word_ids)  # ilk deneme kesilir
     assert not any(tr.words[i].is_retake for s in rest for i in s.word_ids)  # yeniden söylenen tutulur
+
+
+def _cut_sentences(tr):
+    return {s.id for s in tr.sentences if all(tr.words[i].is_retake for i in s.word_ids)}
+
+
+def test_block_of_sentences_redone_after_spoken_instruction():
+    tr = _tr_from(["Yeni bir dönem başlıyor.",
+                   "Ekmekleri minik fırınlar içinde pişirmek nasıl olurdu?", "Bunu hiç denediniz mi?",
+                   "Ev aşçıları artık bunu yapabiliyor.", "Burayı bir daha yapayım.",
+                   "Ekmekleri minik fırınlar içinde pişirsek nasıl olurdu?", "Bunu hiç denediniz mi?",
+                   "Evet, ev aşçıları artık bunu yapabiliyor."])
+    mark_retakes(tr)
+    assert _cut_sentences(tr) == {1, 2, 3, 4}
+
+
+def test_instruction_like_content_without_repeat_is_kept():
+    tr = _tr_from(["Hamuru yoğurun.", "Bunu bir daha yapalım.", "Sonra fırını ısıtıp tepsiyi yağlayın."])
+    mark_retakes(tr)
+    assert not _cut_sentences(tr)
+
+
+def test_one_word_start_cancelled_by_cue():
+    tr = _tr_from(["Bazı bir daha.", "Örneğin bu gübre bazı bitkilerde yanığa yol açıyordu.", "Asla bir daha.",
+                   "Sonuçlar umut verici."])
+    mark_retakes(tr)
+    assert _cut_sentences(tr) == {0}
+
+
+def test_continuation_of_a_paused_sentence_is_not_a_retake():
+    tr = _tr_from(["Ustalar hamuru açma süresinin tek", "tepsiyle çalışan fırınlarda",
+                   "birden fazla tepsiyle çalışan fırınlara göre", "daha kısa olduğunu söylüyor genelde."])
+    mark_retakes(tr)
+    assert not _cut_sentences(tr)
+
+
+def test_tail_of_a_cut_attempt_goes_with_it():
+    tr = _tr_from(["Akıllı fırın burada bir zaman sayacı olarak devreye", "giriyor.",
+                   "Akıllı fırın burada zaman ayar sayacı olarak devreye giriyor, pişen ekmekleri işaretliyor."])
+    mark_retakes(tr)
+    assert _cut_sentences(tr) == {0, 1}
+
+
+def test_misheard_abbreviation_before_cue():
+    tr = _tr_from(["TRB bir daha.", "TRIB Bahçe Dergisi'nde yayınlanan yazıya göre cevap net."])
+    mark_retakes(tr)
+    assert _cut_sentences(tr) == {0}
+
+
+def test_split_word_head_is_not_a_filler():
+    from kurgu.analyze.asr import join_suffixes
+    from kurgu.analyze.fillers import mark_fillers
+
+    tr = _tr_from(["Bir yandan e -ticaretini büyütüyor."])
+    tr.words[3].start = tr.words[2].end
+    mark_fillers(tr)
+    assert not any(w.is_filler for w in tr.words)
+    assert [w.text for w in join_suffixes(tr.words)] == ["Bir", "yandan", "e-ticaretini", "büyütüyor."]
+
+
+def test_word_repeated_after_long_pause():
+    from kurgu.analyze.fillers import mark_stutters
+
+    tr = _tr_from(["Örnek verecek olursak ocağımızı", "O cağımızı küçük sıcak bir mutfakta düşünün."])
+    d = 5.0 - (tr.words[4].start - tr.words[3].end)
+    for w in tr.words[4:]:
+        w.start, w.end = w.start + d, w.end + d
+    mark_stutters(tr)
+    assert [w.text for w in tr.words if w.is_stutter] == ["ocağımızı"]
+
+
+def _paused(texts, pause=2.0):
+    tr = _tr_from(texts)
+    shift = 0.0
+    for k, s in enumerate(tr.sentences):
+        if k:
+            shift += pause
+        for i in s.word_ids:
+            tr.words[i].start += shift
+            tr.words[i].end += shift
+        s.start, s.end = tr.words[s.word_ids[0]].start, tr.words[s.word_ids[-1]].end
+    return tr
+
+
+def test_two_word_restart_after_pause():
+    from kurgu.analyze.fillers import mark_restarts
+
+    tr = _paused(["komşular bu küçük bahçenin", "küçük bahçenin verdiği ürüne sevinmişti."])
+    mark_restarts(tr)
+    assert [w.text for w in tr.words if w.is_retake] == ["küçük", "bahçenin"]
+    tr = _paused(["toprağın kurumuş olduğunu,", "kurumuş olduğu düşüncesinden kurtulmak gerekir."], 1.0)
+    mark_restarts(tr)
+    assert [w.text for w in tr.words if w.is_retake] == ["kurumuş", "olduğunu,"]
+    tr = _paused(["Çalışan bir yapay zeka.", "Yapay zeka her yerde."])  # biten cümle: bilinçli kullanım
+    mark_restarts(tr)
+    assert not any(w.is_retake for w in tr.words)
+
+
+def test_ending_of_a_sentence_said_again_differently():
+    tr = _paused(["Bu alet tohumları sıra halinde dizip", "toprağını havalandırmak için kullanılıyordu.",
+                  "Toprağını havalandırmaya yarıyordu."])
+    mark_retakes(tr)
+    assert _cut_sentences(tr) == {1}
+    tr = _paused(["Yapay zeka hızla öğreniyor.", "Yapay zeka yavaşça gelişiyor."])
+    mark_retakes(tr)
+    assert not _cut_sentences(tr)

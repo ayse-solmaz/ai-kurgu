@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../base.css">
+<style>
+  .card { width: 88vw; padding: 4.6vw 5.6vw 5vw; }
+  .mark { font: 800 17vw/1 "Inter Tight"; height: 8.4vw; color: var(--accent); }
+  .q { font-size: 6vw; line-height: 1.2; }
+  .q.long { font-size: 5vw; }
+  .q span { display: inline-block; white-space: pre; }
+  .by { font: 500 4vw/1.2 "Inter"; margin-top: 2.6vw; color: var(--label-2, rgba(255,255,255,.7)); }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="../../runtime.js"></script>
+<script>
+  const P = K.params;
+  const slot = K.el("div", `card-slot pos-${P.position || "top"}`);
+  const card = K.at(K.el("div", "glass card a-rise"), 0);
+  card.appendChild(K.at(K.el("div", "mark a-pop", "“"), 0.1));
+  const words = String(P.text || "").split(/\s+/).filter(Boolean);
+  const q = K.el("div", `q title${String(P.text).length > 70 ? " long" : ""}`);
+  const gap = Math.min(0.16, (K.duration * 0.45) / Math.max(words.length, 1)); // kelimeler konuşma hızında belirir
+  words.forEach((w, i) => {
+    q.appendChild(K.at(K.el("span", "a-fade", K.esc(w)), 0.25 + i * gap));
+    q.appendChild(document.createTextNode(" "));
+  });
+  card.appendChild(q);
+  if (P.author) card.appendChild(K.at(K.el("div", "by a-fade", K.esc(P.author)), 0.4 + words.length * gap));
+  slot.appendChild(card);
+  document.getElementById("stage").appendChild(slot);
+</script>
+</body>
+</html>

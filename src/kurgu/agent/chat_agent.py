@@ -17,11 +17,14 @@ from .llm import _post_chat, _strip_think
 from .planner import format_sentences, kept_sentences
 from .tools import TOOLS, ToolContext, dispatch
 
-MAX_STEPS = 8
+MAX_STEPS = 12
 
 SYSTEM = """Sen bir video kurgu asistanısın. Kullanıcının isteğini araçları kullanarak timeline üzerinde uygula.
 - Zamanlar ÇIKTI videosuna göredir (kullanıcı "ilk 5 saniye", "0:20" der). 0:20 = 20 saniye.
-- Bir ifadenin yerini bilmiyorsan önce find_text kullan.
+- Öğeleri saniye yerine konuşmadaki ifadeye bağla (phrase); süreyi ve yeri kod hesaplar.
+- Araç sonucunu oku: "DİKKAT" veya "UYARI" varsa düzelt ya da kullanıcıya söyle; "Hata" varsa mesajdaki bilgiyle dene.
+- Kullanıcının istemediği hiçbir öğeyi silme; çakışma varsa kendi eklediğini taşı.
+- Var olan öğeyi değiştirmek için silip yeniden ekleme: move_item, edit_card, edit_text kullan.
 - B-roll tarifleri ("visual") İngilizce, somut ve sinematik olmalı.
 - Gereksiz araç çağırma; istek bittiğinde kullanıcıya ne yaptığını Türkçe ve kısaca anlat.
 - İsteği yerine getiremiyorsan nedenini söyle."""
@@ -74,6 +77,8 @@ def chat(
         {"role": "user", "content": message},
     ]
     reply = ""
+    known = set(ctx.problems())  # istekten önce de var olan sorunlar ajanın işi değil
+    reviewed = False
     for step in range(MAX_STEPS):
         if progress:
             progress("agent", step / MAX_STEPS, "düşünüyor")
@@ -90,6 +95,13 @@ def chat(
         calls = msg.get("tool_calls") or []
         msgs.append({"role": "assistant", "content": msg.get("content", ""), "tool_calls": calls} if calls
                     else {"role": "assistant", "content": msg.get("content", "")})
+        fresh = [p for p in ctx.problems() if p not in known] if not calls and ctx.changed and not reviewed else []
+        if fresh:  # bitirmeden önce ajan kendi değişikliklerinin sonucunu bir kez görür
+            reviewed = True
+            msgs.append({"role": "user", "content": (
+                "Otomatik kontrol, yaptığın değişikliklerden sonra şunları buldu:\n- " + "\n- ".join(fresh)
+                + "\nKullanıcının isteğine aykırı değilse araçlarla düzelt, sonra ne yaptığını kısaca anlat.")})
+            continue
         if not calls:
             reply = _strip_think(msg.get("content", ""))
             break
@@ -110,6 +122,13 @@ def chat(
 
             rep = fill_brolls(project, ctx.tl, progress, ids=ctx.broll_dirty)
             result.broll_report = {"filled": rep.filled, "failed": rep.failed}
+        ids = [m.id for m in ctx.tl.motions if m.id in ctx.motion_dirty]
+        if generate_assets and ids:
+            from ..generate.motion_gfx import fill_motions
+
+            failed = fill_motions(project, ctx.tl, progress, ids=ids)["failed"]
+            if failed:
+                result.reply += "\n\nRender edilemeyen kartlar: " + "; ".join(f"{k}: {v}" for k, v in failed.items())
         result.version = project.save_timeline(ctx.tl, note="Sohbet: " + "; ".join(ctx.actions)[:200])
     result.history = [*(history or []), {"role": "user", "content": message},
                       {"role": "assistant", "content": result.reply}]

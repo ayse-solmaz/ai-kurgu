@@ -52,7 +52,7 @@ def test_overview_find_and_remove():
     assert ov["texts"][0]["text"] == "Uzay!"
     found = json.loads(dispatch(ctx, "find_text", {"query": "kara delik"}))
     assert found and found[0]["sentence_id"] == 1
-    assert "silindi" in dispatch(ctx, "remove_text", {"id": "t1"})
+    assert "silindi" in dispatch(ctx, "remove_item", {"id": "t1"})
     assert dispatch(ctx, "unknown_tool", {}).startswith("Hata")
     assert dispatch(ctx, "add_zoom", {"at": "abc"}).startswith("Hata")
 
@@ -71,3 +71,93 @@ def test_hook_trimming():
     assert _trim_dangling("Ekmek, sadece bir yiyecek değil — bir") == "Ekmek, sadece bir yiyecek değil"
     assert not _is_dangling("Ekmek sadece bir yiyecek değil")
     assert not _is_dangling("Ekmek, sofranın neşesi!")
+
+
+def test_phrase_places_item_where_it_is_said_and_reports_it():
+    ctx = make()
+    out = dispatch(ctx, "add_text", {"phrase": "kara delik", "text": "Kara delik"})  # ekli kelimeyle eşleşir
+    assert ctx.tl.texts[0].anchor.word_start == 8
+    assert "8.0" in out and "kara delikler" in out
+    assert "söylenmiyor" in dispatch(ctx, "add_text", {"phrase": "beyaz cüce", "text": "x"})
+    assert "dışında" in dispatch(ctx, "add_zoom", {"at": 99})
+    assert "phrase" in dispatch(ctx, "add_zoom", {})
+    assert len(ctx.tl.texts) == 1 and not ctx.tl.zooms
+
+
+def test_cut_never_splits_a_word_and_reports_what_was_lost():
+    ctx = make()
+    dispatch(ctx, "add_text", {"phrase": "uzay", "duration": 0.8, "text": "Uzay"})
+    out = dispatch(ctx, "cut_range", {"start": 1.7, "end": 3.1})  # 1.7 "bugün"ün, 3.1 "ve"nin içinde
+    kept = [w.text for w in ctx.kept_words()]
+    assert "bugün" in kept and "ve" in kept and "uzay" not in kept
+    assert not any(w.start + 0.02 < e < w.end - 0.02 for r in ctx.tl.keep_ranges() for e in r for w in ctx.tr.words)
+    assert '"uzay"' in out and "t1" in out  # kesilen söz ve görünmez kalan öğe modele söylenir
+
+
+def test_cards_can_be_added_edited_moved_and_errors_teach():
+    ctx = make()
+    assert "bullet_list" in dispatch(ctx, "add_card", {"template": "yok", "params": {}, "at": 1})
+    err = dispatch(ctx, "add_card", {"template": "icon_pop", "params": {"label": "Uzay"}, "phrase": "uzay"})
+    assert err.startswith("Hata") and "örnek" in err and not ctx.tl.motions
+    assert "Eklendi" in dispatch(ctx, "add_card", {"template": "icon_pop", "phrase": "uzay",
+                                                  "params": {"icon": "planet", "label": "Uzay"}})
+    m = ctx.tl.motions[0]
+    assert m.anchor.word_start == 2 and ctx.motion_dirty == ["m1"]
+    m.asset = "x.mov"
+    dispatch(ctx, "edit_card", {"id": "m1", "params": {"label": "Galaksi"}})
+    assert m.params["label"] == "Galaksi" and m.params["icon"] == "planet" and m.asset is None
+    dispatch(ctx, "move_item", {"id": "m1", "phrase": "galaksiler"})
+    assert m.anchor.word_start == 4
+    assert "üst üste" in dispatch(ctx, "add_text", {"phrase": "hakkında", "text": "Çakışan"})
+    assert json.loads(dispatch(ctx, "get_overview", {}))["cards"][0]["id"] == "m1"
+    assert "m1" in dispatch(ctx, "remove_item", {"id": "m9"})  # hata var olan kimlikleri söyler
+
+
+def test_list_cuts_shows_reason_and_restore_works():
+    ctx = make()
+    assert "Kesildi" in dispatch(ctx, "cut_sentence", {"sentence_id": 1})
+    assert "zaten" in dispatch(ctx, "cut_sentence", {"sentence_id": 1})
+    cuts = json.loads(dispatch(ctx, "list_cuts", {}))
+    assert cuts[0]["sentence_id"] == 1 and cuts[0]["whole_sentence"] and cuts[0]["reason"] == "manual"
+    dispatch(ctx, "restore_sentence", {"sentence_id": 1})
+    assert "yok" in dispatch(ctx, "list_cuts", {})
+    assert dispatch(ctx, "cut_sentence", {"sentence_id": -1}).startswith("Hata")
+
+
+def test_rejected_animation_goes_back_to_model_with_reason(monkeypatch):
+    from kurgu.agent import animator
+    from kurgu.agent.animator import MotionPick, MotionPlan
+    from kurgu.agent.planner import kept_sentences
+    from kurgu.generate.motion_gfx import list_templates
+
+    ctx = make()
+    sents = kept_sentences(ctx.tr, ctx.tl.time_map())
+    seen = []
+
+    def fake(msgs, schema, **k):
+        seen.append(msgs[-1]["content"])
+        return MotionPlan(motions=[MotionPick(sentence_id=1, phrase="kara delikler", template="icon_pop",
+                                              params={"icon": "planet", "label": "Kara delikler"})])
+
+    monkeypatch.setattr(animator, "chat_json", fake)
+    bad = MotionPick(sentence_id=1, phrase="kara", template="big_number", params={"value": 42, "label": "Kara delik"})
+    added = animator.place_with_feedback(ctx.tl, ctx.tr, sents, [bad], list_templates(), 0.5, {})
+    assert "konuşmada geçmiyor" in seen[0] and "42" in seen[0]
+    assert [m.template for m in added] == ["icon_pop"]
+
+
+def test_clash_names_items_and_suggests_a_free_slot():
+    ctx = make()
+    dispatch(ctx, "add_text", {"at": 2, "duration": 2, "text": "Eski"})
+    out = dispatch(ctx, "add_text", {"at": 3, "duration": 2, "text": "Yeni"})
+    assert 't2 ("Yeni")' in out and "üst üste" in out
+    slot = float(out.split("at=")[1].split(" ")[0])
+    assert "üst üste" not in dispatch(ctx, "move_item", {"id": "t2", "at": slot})
+
+
+def test_card_duration_is_fitted_instead_of_failing():
+    ctx = make()
+    dispatch(ctx, "add_card", {"template": "icon_pop", "params": {"icon": "planet", "label": "Uzay"}, "at": 2})
+    out = dispatch(ctx, "move_item", {"id": "m1", "at": 4, "duration": 9})
+    assert out.startswith("Taşındı") and "3.5 sn yapıldı" in out
+    assert ctx.tl.motions[0].duration == 3.5

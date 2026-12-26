@@ -36,3 +36,30 @@ def test_required_icon_without_any_candidate_drops_card(monkeypatch):
     monkeypatch.setattr(llm, "chat_json", lambda msgs, schema, **k: schema())
     ip.pick_icons(tl, "apple")
     assert tl.motions == []  # boş daireyle göstermek yerine kart çıkarılır
+
+
+def test_same_glyph_is_not_used_twice(monkeypatch):
+    monkeypatch.setattr(ip.icons, "search", _fake_search({
+        "brain": ["ph:brain", "lucide:brain", "ph:head-circuit"], "mask": ["ph:mask-happy"]}))
+    tl = NS(motions=[_motion("m1", "icon_pop", {"icon": "ph:brain-bold", "label": "Beyin"}),  # önceden seçilmiş
+                     _motion("m2", "icon_pop", {"icon": "brain", "label": "Rol yapmak"})])
+
+    def fake_chat(msgs, schema, **k):
+        if schema is ip._Alts:
+            return ip._Alts(items=[ip._Alt(card=0, keywords=["mask"])])
+        retry = "zaten kullanıldı" in msgs[0]["content"]
+        return ip._Picks(items=[ip._Pick(card=0, icon="ph:mask-happy" if retry else "lucide:brain")])
+
+    monkeypatch.setattr(llm, "chat_json", fake_chat)
+    ip.pick_icons(tl, "apple")
+    assert [m.params["icon"] for m in tl.motions] == ["ph:brain-bold", "ph:mask-happy"]
+
+
+def test_repeat_is_kept_when_nothing_else_fits(monkeypatch):
+    monkeypatch.setattr(ip.icons, "search", _fake_search({"brain": ["ph:brain"]}))
+    tl = NS(motions=[_motion("m1", "icon_pop", {"icon": "brain", "label": "Beyin"}),
+                     _motion("m2", "icon_pop", {"icon": "brain", "label": "Zihin"})])
+    monkeypatch.setattr(llm, "chat_json", lambda msgs, schema, **k: schema() if schema is ip._Alts else ip._Picks(
+        items=[ip._Pick(card=i, icon="ph:brain") for i in (0, 1)]))
+    ip.pick_icons(tl, "apple")
+    assert [m.params["icon"] for m in tl.motions] == ["ph:brain", "ph:brain"]

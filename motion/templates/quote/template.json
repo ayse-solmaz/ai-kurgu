@@ -1,0 +1,14 @@
+{
+  "id": "quote",
+  "name": "Alıntı",
+  "description": "Konuşmacı birinin sözünü aktardığında ya da videonun ana fikrini tek ve güçlü bir cümleyle söylediğinde o cümleyi alıntı kartında gösterir; metin konuşmadaki cümlenin birebir aynısı olmalı.",
+  "layout": "card",
+  "hide_captions": true,
+  "duration": { "default": 4.8, "min": 3.4, "max": 6.5 },
+  "params": {
+    "text": { "type": "string", "required": true, "max": 120, "description": "Konuşmadan BİREBİR kopyalanmış tek cümle" },
+    "author": { "type": "string", "max": 32, "description": "Sözün sahibi; yalnızca konuşmada adı geçiyorsa, yoksa boş" },
+    "position": { "type": "enum", "values": ["top", "center", "bottom"], "default": "top" }
+  },
+  "example": { "text": "Hayal gücü bilgiden daha önemlidir.", "author": "Albert Einstein", "position": "top" }
+}

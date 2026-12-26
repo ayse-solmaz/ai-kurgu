@@ -185,6 +185,8 @@ _TPL_HINTS: list[tuple[str, tuple[str, ...]]] = [
     ("callout", ("uyarı", "dikkat", "tehlike", "risk", "zararlı", "önemli")),
     ("process_steps", ("adım adım", "süreç", "nasıl çalış", "mekanizma", "aşama", "process")),
     ("bullet_list", ("liste", "madde", "gruplar", "sırala")),
+    ("compare", ("karşılaştır", "kıyas", "aksine", "oysa")),
+    ("quote", ("alıntı", "sözünü aktar", "özlü söz")),
     ("word_slam", ("soru", "vurucu", "slogan")),
 ]
 _ANIM_WORDS = ("animasyon", "grafik", "infografik", "çizelge", "diyagram", "şema", "sayaç")

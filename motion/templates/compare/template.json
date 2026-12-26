@@ -1,0 +1,25 @@
+{
+  "id": "compare",
+  "name": "Karşılaştırma",
+  "description": "Konuşmacı iki şeyi karşı karşıya koyduğunda (ör. 'eski yöntem haftalar sürüyordu, yenisi ise dakikalar'; 'kedi yalnız avlanır, kurt sürüyle') iki tarafı yan yana gösterir; iki taraf da konuşmada geçmeli.",
+  "layout": "card",
+  "duration": { "default": 4.6, "min": 3.4, "max": 6.0 },
+  "params": {
+    "sides": {
+      "type": "list", "required": true, "min": 2, "max": 2,
+      "item": {
+        "icon": { "type": "icon", "description": "İngilizce ikon anahtar kelimesi; iki tarafta farklı olmalı" },
+        "label": { "type": "string", "required": true, "max": 18, "description": "Tarafın adı, 1-2 kelime" },
+        "text": { "type": "string", "required": true, "max": 34, "description": "O tarafın özelliği, 1-4 kelime" }
+      }
+    },
+    "position": { "type": "enum", "values": ["top", "center", "bottom"], "default": "top" }
+  },
+  "example": {
+    "sides": [
+      { "icon": "hourglass", "label": "Eski yöntem", "text": "Haftalar sürüyor" },
+      { "icon": "lightning", "label": "Yeni yöntem", "text": "Dakikalar yetiyor" }
+    ],
+    "position": "top"
+  }
+}

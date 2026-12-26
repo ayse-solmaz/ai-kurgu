@@ -275,20 +275,28 @@ def _fallback_highlight(tl: Timeline, tr, sents: list, max_s: float) -> list:
     return kept_sentences(tr, tl.time_map())
 
 
+def _around(sents: list, sentence_id: int, before: int = 2, after: int = 3) -> str:
+    """Cümlenin çevresindeki konuşma. Transkript cümleleri duraklamada böldüğü için tek "cümle" çoğu zaman yarım bir
+    parçadır; ekipler yalnızca onu görürse boşluğu uydurarak dolduruyor."""
+    i = next((i for i, s in enumerate(sents) if s.id == sentence_id), None)
+    if i is None:
+        return ""
+    return " ".join(f">>{s.text}<<" if s.id == sentence_id else s.text for s in sents[max(0, i - before):i + after + 1])
+
+
 def _fill_animation_params(beats: list, sents: list, rep: Progress) -> list:
     """Animasyon ekibi: senaristin seçtiği şablonların parametrelerini doldurur (şablon/cümle değişmez)."""
     from ..generate.motion_gfx import catalog_for_llm, list_templates
     from .animator import MotionPick, MotionPlan, _model as anim_model, _system as anim_system
 
     tpls = list_templates()
-    by_id = {s.id: s for s in sents}
     picks: list[MotionPick] = []
     for g in range(0, len(beats), 6):
         group = beats[g:g + 6]
         used = {b.template: tpls[b.template] for b in group if b.template in tpls}
         items = "\n".join(
             f"{i + 1}. şablon={b.template}; sentence_id={b.sentence_id}; phrase=\"{b.phrase}\"; "
-            f"senaristin fikri: {b.idea}\n   cümle: {by_id[b.sentence_id].text if b.sentence_id in by_id else ''}"
+            f"senaristin fikri: {b.idea}\n   konuşma (kartın anı >><< arasında): {_around(sents, b.sentence_id)}"
             for i, b in enumerate(group))
         rep("plan", 0.62, f"Animasyon ekibi şablonları dolduruyor ({len(group)})")
         try:
@@ -297,7 +305,8 @@ def _fill_animation_params(beats: list, sents: list, rep: Progress) -> list:
                  {"role": "user", "content": (
                      f"Şablonlar:\n{catalog_for_llm(used)}\n\nSenaristin istediği animasyonlar:\n{items}\n\n"
                      f"Her madde için TAM OLARAK bir animasyon yaz (aynı sırayla, {len(group)} öğe). template, "
-                     "sentence_id ve phrase'i DEĞİŞTİRME; yalnızca params alanını şablon şemasına göre doldur.")}],
+                     "sentence_id ve phrase'i DEĞİŞTİRME; yalnızca params alanını şablon şemasına göre doldur. "
+                     "Metinleri konuşmada söylenenlerden çıkar, söylenmeyen bilgi ekleme.")}],
                 MotionPlan, model=anim_model(), max_tokens=320 * len(group) + 200,
             )
         except Exception:
@@ -327,7 +336,7 @@ def run_director(project: Project, style: str | None = None, progress: Progress 
                  assets: bool = True, review: bool = True) -> tuple[Timeline, dict]:
     """Ölçüm araçları -> video profili -> senarist (brif + sahne planı) -> uygulayıcı ajanlar -> varlıklar."""
     from ..analyze.profile import build_profile, profile_text
-    from .animator import place_picks
+    from .animator import place_with_feedback
     from .screenwriter import EditScript, balance, format_script, system_prompt, write_beats, write_brief
 
     rep = progress or (lambda *a: None)
@@ -428,7 +437,6 @@ def run_director(project: Project, style: str | None = None, progress: Progress 
         f"Senaristin brifi:\n- Öz: {brief.logline}\n- Ton: {brief.tone}\n- Tempo: {brief.pacing}\n- Notlar: {brief.notes}\n"
         f"- Görsel dil (İngilizce, her görsele uygula): {brief.visual_style}\n- Kaçın: {brief.avoid}"
     )
-    by_id = {s.id: s for s in sents}
 
     # 5a) b-roll ekibi: senaristin fikirlerini görsel prompt'a çevirir
     art = ArtPlan()
@@ -438,7 +446,7 @@ def run_director(project: Project, style: str | None = None, progress: Progress 
             group = broll_beats[g:g + 8]
             items = "\n".join(
                 f"{i + 1}. sentence_id={b.sentence_id}; phrase=\"{b.phrase}\"; senaristin fikri: {b.idea}\n"
-                f"   cümle: {by_id[b.sentence_id].text if b.sentence_id in by_id else ''}" for i, b in enumerate(group))
+                f"   konuşma (görselin anı >><< arasında): {_around(sents, b.sentence_id)}" for i, b in enumerate(group))
             rep("plan", 0.5, f"B-roll ekibi görselleri tasarlıyor ({len(group)})")
             try:
                 part = chat_json(
@@ -484,7 +492,7 @@ def run_director(project: Project, style: str | None = None, progress: Progress 
             from ..generate.motion_gfx import list_templates as _lt
 
             picks = _fill_animation_params(anim_beats, sents, rep)
-            added = place_picks(tl2, tr, sents, picks, _lt(), start_guard, report)
+            added = place_with_feedback(tl2, tr, sents, picks, _lt(), start_guard, report)
             report["motions"] = [f"{m.id}:{m.template}" for m in added]
         except Exception as e:  # animasyon opsiyonel; kurgu yine de tamamlansın
             report["motions_error"] = str(e)[:300]

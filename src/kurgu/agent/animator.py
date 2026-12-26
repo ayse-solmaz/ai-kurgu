@@ -30,7 +30,8 @@ Kurallar:
 - Her dilim için EN FAZLA bir animasyon öner; uygun bir an yoksa o dilimi atla.
 - Şablonu içeriğe göre seç: sayı/istatistik -> big_number; eşik/sıcaklık -> gauge; NASIL çalıştığı adım adım \
 anlatılıyorsa -> process_steps; birkaç şey sıralanıyorsa -> bullet_list; tarih/evrim -> timeline; uyarı veya \
-önemli sonuç -> callout; soru veya vurucu cümle -> word_slam; somut nesne/canlı -> icon_pop.
+önemli sonuç -> callout; soru veya vurucu cümle -> word_slam; somut nesne/canlı -> icon_pop; iki şey karşı \
+karşıya konuyorsa -> compare; birinin sözü aktarılıyorsa ya da ana fikir tek cümleyle söyleniyorsa -> quote.
 - Tam ekran şablonları (process_steps, timeline) videoda en fazla 2 kez kullan.
 - Metinler videonun dilinde, kısa ve konuşulanla birebir uyumlu olsun. İkon alanlarına İNGİLİZCE tek-iki \
 kelimelik anahtar kelime yaz (ör. 'brain', 'thermometer', 'microbe').
@@ -114,7 +115,7 @@ def plan_motions(project: Project, tl: Timeline, tr: Transcript, progress: Progr
         except Exception:
             pass
 
-    return place_picks(tl, tr, sents, plan.motions, tpls, start_guard, report)
+    return place_with_feedback(tl, tr, sents, plan.motions, tpls, start_guard, report)
 
 
 _TEMP = re.compile(r"derece|°|ısı|sıcaklı|ateş(?:i|imiz)? \d", re.I)
@@ -172,12 +173,57 @@ def ground_pick(pick: MotionPick, tpl, sents: list, tpls: dict) -> tuple[MotionP
     return pick, note
 
 
+def _full_sentences(tr: Transcript, sents: list) -> list[tuple[int, list[int]]]:
+    """Transkript uzun cümleleri duraklamalarda böler; noktalama gelene kadar ardışık parçaları birleştirir.
+    Dönen: (ilk parçanın cümle kimliği, kelime kimlikleri)."""
+    out: list[tuple[int, list[int]]] = []
+    open_ = False
+    for s in sents:
+        if open_:
+            out[-1][1].extend(s.word_ids)
+        else:
+            out.append((s.id, list(s.word_ids)))
+        open_ = not re.search(r"[.!?…]\W*$", tr.words[s.word_ids[-1]].text)
+    return out
+
+
+def ground_quote(pick: MotionPick, tr: Transcript, sents: list, max_len: int = 120) -> tuple[MotionPick | None, str]:
+    """Alıntı kartında yalnızca GERÇEKTEN söylenen cümle gösterilir: modelin metni en çok benzeyen cümleyle
+    eşlenir ve o cümlenin birebir metni yazılır. Konuşmada adı geçmeyen kişi sözün sahibi olarak gösterilmez."""
+    keys = {_stem(w) for w in str(pick.params.get("text") or "").split() if _stem(w)}
+    if len(keys) < 3:
+        return None, "quote: alıntı metni yok ya da çok kısa"
+
+    def score(s: tuple[int, list[int]]) -> float:
+        said = {_stem(tr.words[i].text) for i in s[1]}
+        return len(keys & said) / len(keys | said)
+
+    best = max(_full_sentences(tr, sents), key=score, default=None)
+    covered = len(keys & {_stem(tr.words[i].text) for i in best[1]}) if best else 0
+    # metin cümlenin kendisi ya da (model yarısını yazdıysa) bir parçası olmalı; kartta zaten cümlenin tamamı yazılır
+    if best is None or (score(best) < 0.6 and not (covered >= 4 and covered / len(keys) >= 0.85)):
+        return None, "quote: metin konuşmada söylenen bir cümle değil"
+    text = " ".join(tr.words[i].text.strip() for i in best[1])
+    if len(text) > max_len:
+        return None, "quote: cümle karta sığmayacak kadar uzun"
+    if not re.search(r"[.!?…]\W*$", text):
+        return None, "quote: cümle yarım"
+    params = {**pick.params, "text": text}
+    author = [_stem(w) for w in str(params.get("author") or "").split() if _stem(w)]
+    spoken = {_stem(tr.words[i].text) for s in sents for i in s.word_ids}
+    if not author or not all(a in spoken for a in author):
+        params.pop("author", None)
+    return pick.model_copy(update={"sentence_id": best[0], "phrase": " ".join(text.split()[:3]), "params": params}), ""
+
+
 _DANGLING_END = {"bir", "ve", "ile", "için", "de", "da", "gibi", "bu", "şu", "o", "çok", "en", "ki", "veya", "ama",
                  "sonraki", "olan", "kadar", "daha"}
 # adım şablonu yalnızca konuşmada gerçek bir sıra anlatılıyorsa ("süreç" gibi genel kelimeler yetmez)
 _PROCESS_CUES = ("önce", "sonra", "ardından", "ilk olarak", "ikinci olarak", "üçüncü", "adım", "aşama", "birinci",
                  "son olarak", "daha sonra")
-
+# karşılaştırma kartı yalnızca konuşmada bir karşıtlık kuruluyorsa
+_CONTRAST_CUES = ("ama", "ancak", "fakat", "ise", "oysa", "oysaki", "halbuki", "aksine", "tersine", "yerine",
+                  "rağmen", "değil", "karşın", "kıyasla", "göre", "fark", "farkı", "farklı")
 
 
 def _words(t: str) -> list[str]:
@@ -226,6 +272,21 @@ def junk_reason(tpl, params: dict, sents: list, sentence_id: int) -> str | None:
         window = " ".join(s.text.lower() for s in sents[max(0, (idx or 0) - 1):(idx or 0) + 4])
         if not any(re.search(rf"(?<!\w){c}(?!\w)", window) for c in _PROCESS_CUES):  # tam kelime: 'sonraki' sayılmaz
             return "process_steps: konuşmada adım adım bir süreç anlatılmıyor"
+    if tpl.id == "compare":
+        idx = next((i for i, s in enumerate(sents) if s.id == sentence_id), None) or 0
+        spoken = _words(" ".join(s.text for s in sents[max(0, idx - 2):idx + 3]))
+        if not set(spoken) & set(_CONTRAST_CUES):
+            return "compare: konuşmada bir karşılaştırma yapılmıyor"
+        stems = {_stem(w) for w in spoken}
+        sides = [{_stem(w) for w in _words(x.get("label", ""))} for x in params.get("sides") or []]
+        # etiket yalın, konuşma ekli olabilir: "Kedi" ~ "Kediler"
+        said = lambda x: any(len(w) >= 3 and st.startswith(w) or len(st) >= 3 and w.startswith(st)
+                             for w in x for st in stems)
+        if len(sides) != 2 or sides[0] == sides[1] or not all(said(x) for x in sides):
+            return "compare: iki taraf da konuşmada geçmiyor"
+        for x in params["sides"]:
+            if not said({_stem(w) for w in _words(x.get("text", ""))}):
+                return f"compare: '{x.get('text')}' konuşmada söylenmiyor"
     return None
 
 
@@ -308,11 +369,48 @@ def salvage_pick(pick: MotionPick, tpls: dict) -> MotionPick | None:
                       params={"icon": icon.strip().lower(), "label": label})
 
 
+def place_with_feedback(tl: Timeline, tr: Transcript, sents: list, picks: list[MotionPick], tpls: dict,
+                        start_guard: float, report: dict | None = None) -> list[MotionItem]:
+    """Önerileri yerleştirir; reddedilenleri NEDENİYLE birlikte modele bir kez geri gönderip düzelttirir.
+    Model düzeltemezse eski yedek yol (sade ikon kartı) işler."""
+    rejected: list[tuple[MotionPick, str]] = []
+    added = place_picks(tl, tr, sents, picks, tpls, start_guard, report, feedback=rejected)
+    if not rejected:
+        return added
+    pos = {s.id: i for i, s in enumerate(sents)}
+    items = []
+    for n, (p, why) in enumerate(rejected, 1):
+        i = pos.get(p.sentence_id)
+        near = sents[max(0, i - 2):i + 3] if i is not None else sents
+        items.append(f"{n}. öneri: {p.model_dump_json()}\n   RED NEDENİ: {why}\n"
+                     f"   çevresindeki konuşma:\n{format_sentences(near)}")
+    try:
+        fixed = chat_json(
+            [{"role": "system", "content": _system()},
+             {"role": "user", "content": (
+                 f"Şablonlar:\n{catalog_for_llm(tpls)}\n\nŞu animasyon önerilerin reddedildi:\n" + "\n".join(items) +
+                 "\n\nHer biri için red nedenini gideren bir animasyon yaz: metni düzelt, başka bir şablon seç ya da "
+                 "yakındaki daha uygun bir cümleye taşı. Metinler konuşmada gerçekten söylenenlere dayansın. "
+                 "O an için uygun bir animasyon yoksa o öneriyi atla.")}],
+            MotionPlan, model=_model(), max_tokens=320 * len(rejected) + 200, retries=1).motions
+    except Exception as e:
+        if report is not None:
+            report.setdefault("feedback_errors", []).append(str(e)[:160])
+        fixed = [p for p, _ in rejected]
+    second = place_picks(tl, tr, sents, fixed, tpls, start_guard, report)
+    if report is not None:
+        report.setdefault("feedback", []).append({"asked": [f"{p.template}: {why}" for p, why in rejected],
+                                                  "placed": [f"{m.id}:{m.template}" for m in second]})
+    return added + second
+
+
 def place_picks(tl: Timeline, tr: Transcript, sents: list, picks_in: list[MotionPick], tpls: dict,
                 start_guard: float, report: dict | None = None, max_full: int = 2, max_same: int = 2,
-                full_guard: float = 8.0) -> list[MotionItem]:
+                full_guard: float = 8.0,
+                feedback: list[tuple[MotionPick, str]] | None = None) -> list[MotionItem]:
     """Önerilen animasyonları doğrular ve kurallara göre yerleştirir (sayı doğrulama, çakışma, tam ekran sınırı,
-    aynı şablon sınırı, açılışta tam ekran yasağı, b-roll)."""
+    aynı şablon sınırı, açılışta tam ekran yasağı, b-roll). `feedback` verilirse içeriği reddedilen öneriler
+    kurtarma kartına çevrilmez, (öneri, neden) olarak oraya yazılır."""
     tm = tl.time_map()
     words = tr.word_map()
     by_id = {s.id: s for s in sents}
@@ -339,7 +437,10 @@ def place_picks(tl: Timeline, tr: Transcript, sents: list, picks_in: list[Motion
     queue = list(picks)
     depth: dict[int, int] = {}  # kurtarma/kaydırma derinliği (en fazla 2): sonsuz döngü olmaz
 
-    def retry(new: MotionPick | None, why: str, parent: MotionPick):
+    def retry(new: MotionPick | None, why: str, parent: MotionPick, ask: bool = True):
+        if feedback is not None and ask:
+            feedback.append((parent, why))
+            return
         d = depth.get(id(parent), 0) + 1
         if new is not None and d <= 2:
             depth[id(new)] = d
@@ -361,6 +462,13 @@ def place_picks(tl: Timeline, tr: Transcript, sents: list, picks_in: list[Motion
             if not second:
                 retry(salvage_pick(orig, tpls), note or "doğrulanamadı", orig)
             continue
+        if pick.template == "quote":
+            pick, why = ground_quote(pick, tr, sents)
+            if pick is None:
+                rejected.append(why)
+                if not second:
+                    retry(salvage_pick(orig, tpls), why, orig)
+                continue
         tpl = tpls.get(pick.template)
         s = by_id.get(pick.sentence_id)
         same_limit = max_same + (1 if tpl.id == "icon_pop" else 0)  # hafif ikon kartı bir kez daha tekrarlanabilir
@@ -371,12 +479,14 @@ def place_picks(tl: Timeline, tr: Transcript, sents: list, picks_in: list[Motion
         if isinstance(raw.get("words"), list):  # "Sorun şuydu." -> ekranda noktalama yok
             raw["words"] = [w.strip().rstrip(".,;:!?") if isinstance(w, str) else w for w in raw["words"]]
         if tpl.id == "big_number" and re.search(r"[A-Za-zÇĞİÖŞÜçğıöşü]", str(raw.get("prefix", ""))):
-            # model birimi öne koymuş ("milyon" + 600): birim sona taşınır -> "5 milyon ağaç"
+            # model birimi öne koymuş ("milyon" + 5): birim sona taşınır -> "5 milyon ağaç"
             raw["suffix"] = f" {raw.pop('prefix')} {raw.get('suffix', '')}".rstrip()
         try:
             params = validate_params(tpl, raw)
         except MotionError as e:
             rejected.append(f"{tpl.id}: {e}")
+            if feedback is not None:
+                feedback.append((pick, str(e)))
             continue
         bad = junk_reason(tpl, params, sents, s.id)
         if bad:
@@ -421,7 +531,8 @@ def place_picks(tl: Timeline, tr: Transcript, sents: list, picks_in: list[Motion
                     for nb in (s.id + 1, s.id - 1):
                         if nb in by_id:
                             phrase = " ".join(by_id[nb].text.split()[:3])
-                            retry(pick.model_copy(update={"sentence_id": nb, "phrase": phrase}), "b-roll çakışması", pick)
+                            retry(pick.model_copy(update={"sentence_id": nb, "phrase": phrase}), "b-roll çakışması", pick,
+                                  ask=False)
                             break
                 continue
         tl.motions.append(item)

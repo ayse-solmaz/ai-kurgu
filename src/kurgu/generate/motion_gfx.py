@@ -189,9 +189,14 @@ def _attach_icons(tpl: Template, params: dict, theme: str = "apple") -> tuple[di
                 for fname, fspec in spec["item"].items():
                     if fspec.get("type") == "icon" and it.get(fname):
                         svg, iid = icons.resolve(it[fname], mono=mono)
-                        it[f"{fname}_svg"] = svg
+                        it[f"{fname}_svg"] = svg if iid else ""
                         if iid:
                             used.append(iid)
+            # bir öğenin ikonu bulunamadıysa liste ikonsuz çizilir: noktaya dönmüş ikon ve yarım hizalama olmasın
+            for fname in [k for k, f in spec["item"].items() if f.get("type") == "icon"]:
+                if any(not it.get(f"{fname}_svg") for it in p.get(name, [])):
+                    for it in p.get(name, []):
+                        it.pop(f"{fname}_svg", None)
     return p, used
 
 
@@ -228,6 +233,14 @@ def compose_html(tpl: Template, params: dict, duration: float, out: Path, theme:
     return out
 
 
+def look_problems(mov: Path) -> list[str]:
+    """Kart çizilirken bulunan görünüş sorunları (taşan veya küçük yazı, eksik ikon...). Eski kartlarda boş."""
+    try:
+        return list(json.loads(mov.with_suffix(".json").read_text(encoding="utf-8")).get("problems") or [])
+    except (OSError, ValueError):
+        return []
+
+
 def render(template_id: str, params: dict, duration: float, out_dir: Path, width: int, height: int,
            fps: int = 30, preview: bool = True, theme: str = "apple") -> dict:
     """Şablonu render eder. Dönen: {'mov': yol, 'webm': yol|None, 'icons': [...], 'params': doğrulanmış}."""
@@ -248,9 +261,10 @@ def render(template_id: str, params: dict, duration: float, out_dir: Path, width
     out_dir.mkdir(parents=True, exist_ok=True)
     mov = out_dir / f"mg_{template_id}_{key}.mov"
     webm = out_dir / f"mg_{template_id}_{key}.webm"
-    if mov.exists() and (webm.exists() or not preview):
+    look = mov.with_suffix(".json")  # kalite kapısının bulduğu görünüş sorunları
+    if mov.exists() and look.exists() and (webm.exists() or not preview):
         return {"mov": mov, "webm": webm if webm.exists() else None, "params": params, "duration": duration,
-                "icons": used, "layout": tpl.layout}
+                "icons": used, "layout": tpl.layout, "problems": look_problems(mov)}
 
     # Kareler kısa bir geçici klasörde üretilir: Chromium, Windows'un 260 karakterlik yol sınırını aşan
     # file:// adreslerini açamaz (uzun proje adları / derin kurulum klasörlerinde animasyonlar kayboluyordu)
@@ -269,6 +283,7 @@ def render(template_id: str, params: dict, duration: float, out_dir: Path, width
     if proc.returncode != 0 or not (frames / "done.json").exists():
         raise MotionError(f"Animasyon render edilemedi ({proc.returncode}): {(proc.stderr or proc.stdout)[-600:]}")
 
+    problems = [str(x) for x in json.loads((frames / "done.json").read_text(encoding="utf-8")).get("problems") or []]
     pattern = str(frames / "%05d.png")
     ff.run_ffmpeg(["-framerate", str(fps), "-i", pattern, "-c:v", "png", "-pix_fmt", "rgba", str(mov)])
     if preview:  # arayüz önizlemesi: düşük çözünürlüklü, alfa kanallı VP9
@@ -276,9 +291,10 @@ def render(template_id: str, params: dict, duration: float, out_dir: Path, width
         ff.run_ffmpeg(["-framerate", str(fps), "-i", pattern, "-vf", f"scale={pw}:-2",
                        "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "36",
                        "-deadline", "realtime", "-cpu-used", "8", "-an", str(webm)])
+    look.write_text(json.dumps({"problems": problems}, ensure_ascii=False), encoding="utf-8")
     shutil.rmtree(work, ignore_errors=True)
     return {"mov": mov, "webm": webm if preview else None, "params": params, "duration": duration,
-            "icons": used, "layout": tpl.layout}
+            "icons": used, "layout": tpl.layout, "problems": problems}
 
 
 # --------------------------------------------------------------------------- timeline entegrasyonu
@@ -381,7 +397,7 @@ def fill_motions(project, tl, progress=None, ids: list[str] | None = None, only_
 
 
 # Kart yuvalarının yaklaşık dikey aralıkları (base.css .pos-*; kart ~25vh yüksekliğinde)
-CARD_SLOTS = {"top": (0.09, 0.36), "center": (0.32, 0.60), "bottom": (0.43, 0.70)}
+CARD_SLOTS = {"top": (0.07, 0.32), "center": (0.32, 0.60), "bottom": (0.43, 0.70)}
 
 
 def best_card_position(band: dict | None, allowed: list[str]) -> str | None:

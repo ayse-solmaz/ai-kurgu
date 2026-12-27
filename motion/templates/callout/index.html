@@ -18,7 +18,11 @@
   [data-theme="apple"] .card { padding-left: 5vw; }
   [data-theme="apple"] .ic { border: none; border-radius: 5.6vw; background: color-mix(in srgb, var(--c) 26%, transparent); }
   [data-theme="apple"] .t { font: 700 6.2vw/1.08 "Inter Tight"; letter-spacing: -0.03em; }
-  [data-theme="apple"] .x { color: var(--label-2); font-weight: 500; }
+  [data-theme="apple"] .x { color: var(--label-2); font: 500 4.7vw/1.25 "Inter"; margin-top: 1.2vw; }
+  [data-theme="apple"] .card { padding: 3.8vw 5vw 3.8vw 3.8vw; gap: 4vw; }
+  [data-theme="apple"] .ic { width: 16vw; height: 16vw; border-radius: 4.6vw; background: var(--c); }
+  [data-theme="apple"] .ic .icon { width: 10vw; height: 10vw; }
+  [data-theme="apple"] .t { color: #fff; }
 </style>
 </head>
 <body>
@@ -36,8 +40,7 @@
   const slot = K.el("div", `card-slot pos-${P.position || "top"}`);
   const card = K.at(K.el("div", "glass card a-slide-l"), 0);
   const ic = K.at(K.el("div", `ic a-pop${P.variant === "warning" ? " shake" : ""}`), 0.15);
-  ic.appendChild(K.icon(P.icon_svg || ""));
-  card.appendChild(ic);
+  if (P.icon_svg) { ic.appendChild(K.icon(P.icon_svg)); card.appendChild(ic); }
   const body = K.el("div");
   body.appendChild(K.at(K.el("div", "t a-rise", K.esc(P.title)), 0.3));
   body.appendChild(K.at(K.el("div", "x a-rise", K.esc(P.text)), 0.45));

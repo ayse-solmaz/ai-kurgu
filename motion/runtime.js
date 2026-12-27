@@ -53,6 +53,42 @@
     return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))));
   };
 
+  // Kalite kapısı: kart otururken sorunları listeler (render motoru çağırır, qa.py videodan çıkarır)
+  window.__kurguCheck = function () {
+    const W = innerWidth, H = innerHeight, out = new Set();
+    const stage = document.getElementById("stage");
+    if (!stage) return ["boş kart"];
+    let seen = 0;
+    for (const e of stage.querySelectorAll("*")) {
+      if (e.closest("svg") || e.closest(".fullbg")) continue;
+      const cs = getComputedStyle(e);
+      if (cs.display === "none") continue;
+      const r = e.getBoundingClientRect();
+      const own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+      if (own && r.width) {
+        seen++;
+        if (r.left < W * 0.02 || r.right > W * 0.98 || r.top < 0 || r.bottom > H) out.add("yazı kareden taşıyor");
+        const card = e.closest(".glass");
+        if (card) {
+          const c = card.getBoundingClientRect();
+          if (r.left < c.left - 1 || r.right > c.right + 1 || r.top < c.top - 1 || r.bottom > c.bottom + 1) out.add("yazı karttan taşıyor");
+        }
+        if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth) out.add("yazı kutusuna sığmıyor");
+        if (parseFloat(cs.fontSize) < Math.min(W, H) * 0.03) out.add("yazı çok küçük");
+      }
+      if (e.classList.contains("icon")) {
+        const svg = e.querySelector("svg");
+        if (!svg) { out.add("ikon yok"); continue; }
+        const b = svg.getBBox(), v = svg.viewBox.baseVal; // çizimi birkaç pikselden ibaret ikon anlaşılmaz
+        if (v && v.width && Math.max(b.width / v.width, b.height / v.height) < 0.4) out.add("ikon anlaşılmıyor");
+      }
+    }
+    if (!seen) out.add("kartta yazı yok");
+    const slot = stage.querySelector(".card-slot");
+    if (slot && H > W && slot.getBoundingClientRect().height > H * 0.4) out.add("kart çok uzun");
+    return [...out];
+  };
+
   window.__kurguReady = new Promise((resolve) => {
     const done = () => (document.fonts ? document.fonts.ready.then(resolve) : resolve());
     if (document.readyState === "complete") done();

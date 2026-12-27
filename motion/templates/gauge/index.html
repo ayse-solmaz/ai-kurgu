@@ -23,7 +23,9 @@
   [data-theme="apple"] .val { font: 700 16vw/0.95 "Inter Tight"; letter-spacing: -0.05em; }
   [data-theme="apple"] .val.hot { text-shadow: none; }
   [data-theme="apple"] .bulb { box-shadow: none; background: var(--danger); border-color: rgba(255,255,255,.25); }
-  [data-theme="apple"] .thr { box-shadow: none; }
+  [data-theme="apple"] .thr { box-shadow: none; background: #fff; }
+  [data-theme="apple"] .thermo { zoom: .68; }
+  [data-theme="apple"] .card { padding: 4vw 5.5vw; gap: 5vw; }
   [data-theme="apple"] .label { color: var(--label-2); font-weight: 600; }
   [data-theme="apple"] .chip { font: 600 3.4vw "Inter"; letter-spacing: 0; border: none; color: #fff; background: color-mix(in srgb, var(--danger) 30%, transparent); }
 </style>
@@ -48,7 +50,7 @@
   const info = K.el("div", "info");
   const val = K.el("div", "val"); info.appendChild(val);
   info.appendChild(K.at(K.el("div", "label a-fade", K.esc(P.label)), 0.5));
-  const chip = thr != null && v >= thr ? K.at(K.el("div", "chip a-pop", "TEHLİKE"), 1.45) : null;
+  const chip = thr != null && v >= thr ? K.at(K.el("div", "chip a-pop", `Eşik ${thr.toLocaleString("tr-TR")}${K.esc(unit)}`), 1.45) : null;
   if (chip) info.appendChild(chip);
   card.appendChild(info);
   slot.appendChild(card);

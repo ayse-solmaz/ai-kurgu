@@ -1,16 +1,12 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { FileInput } from "@astryxdesign/core/FileInput";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import {
   ArrowDownTrayIcon,
   Bars3BottomLeftIcon,
@@ -21,6 +17,7 @@ import {
   PauseIcon,
   PhotoIcon,
   PlayIcon,
+  PlusIcon,
   SparklesIcon,
   SwatchIcon,
 } from "@heroicons/react/24/outline";
@@ -28,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, fmt, JobInfo, media, ProjectInfo, ProjectView, STAGES, Timeline, watchJob } from "./api";
 import { DirectorPanel } from "./components/DirectorPanel";
 import { MotionPanel } from "./components/MotionPanel";
+import { NewVideo } from "./components/NewVideo";
 import { BRollPanel, ChatPanel, InfoPanel, StylePanel } from "./components/Panels";
 import { Player, PlayerHandle } from "./components/Player";
 import { TimelineView } from "./components/TimelineView";
@@ -48,6 +46,8 @@ export default function App() {
   const [srcT, setSrcT] = useState(0);
   const [health, setHealth] = useState<any>(null);
   const player = useRef<PlayerHandle>(null);
+  const shown = useRef(current);
+  shown.current = current;
 
   const refreshList = useCallback(
     () =>
@@ -60,8 +60,10 @@ export default function App() {
   const refresh = useCallback(async () => {
     if (!current) return setView(null);
     try {
-      setView(await api.project(current));
+      const v = await api.project(current);
+      if (shown.current === current) setView(v); // bu arada başka ekrana geçilmiş olabilir
     } catch (e: any) {
+      if (shown.current !== current) return;
       setError(e.message);
       setCurrent(null);
     }
@@ -97,6 +99,7 @@ export default function App() {
         setJob(null);
         await refresh();
         refreshList();
+        if (done.project && done.project !== shown.current) return;
         if (done.kind?.startsWith("render") && done.result?.file) setRenderName(done.result.file);
         // tam otomatik kurgu bittiğinde son videoyu ve senaryoyu göster
         const auto = done.result?.report?.render?.file;
@@ -139,13 +142,8 @@ export default function App() {
       projects={projects}
       current={current}
       onSelect={setCurrent}
-      onCreated={(id, jobP) => {
-        setCurrent(id);
-        refreshList();
-        follow(jobP);
-      }}
+      onNew={() => setCurrent(null)}
       health={health}
-      busy={busy}
     />
   );
 
@@ -153,7 +151,21 @@ export default function App() {
     return (
       <div className="app">
         {sidebar}
-        <Welcome health={health} />
+        <main className="welcome">
+          {job && <JobBar job={job} />}
+          {error && <Banner status="error" title="Hata" description={error} isDismissable onDismiss={() => setError(null)} />}
+          {!current && (
+            <NewVideo
+              waiting={busy}
+              offline={!!health?.offline}
+              onCreated={(id, jobP) => {
+                setCurrent(id);
+                refreshList();
+                follow(jobP);
+              }}
+            />
+          )}
+        </main>
       </div>
     );
   }
@@ -310,11 +322,11 @@ export default function App() {
   return (
     <div className="app">
       {sidebar}
-      <div className="editor">
+      <div className={view.timeline ? "editor" : "editor solo"}>
         {header}
         {main}
-        {side}
-        {rail}
+        {view.timeline && side}
+        {view.timeline && rail}
       </div>
     </div>
   );
@@ -342,12 +354,6 @@ function PlayButton({ playing, onToggle }: { playing: boolean; onToggle: () => v
 
 // ------------------------------------------------------------------ yan menü + yükleme
 
-const PRESETS: [string, string, string][] = [
-  ["shorts", "Shorts", "9:16 · en fazla 60 sn, en iyi bölüm seçilir"],
-  ["dikey", "Dikey", "9:16 · videonun tamamı (Reels/TikTok)"],
-  ["youtube", "YouTube", "16:9 · uzun video"],
-];
-
 const SHOWN = 5;
 const STATUS: Record<string, string> = {
   created: "yeni",
@@ -362,23 +368,15 @@ function Sidebar({
   projects,
   current,
   onSelect,
-  onCreated,
+  onNew,
   health,
-  busy,
 }: {
   projects: ProjectInfo[];
   current: string | null;
   onSelect: (id: string) => void;
-  onCreated: (id: string, job: Promise<{ id: string }>) => void;
+  onNew: () => void;
   health: any;
-  busy: boolean;
 }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [preset, setPreset] = useState("shorts");
-  const [smart, setSmart] = useState(true);
-  const [instruction, setInstruction] = useState("");
-  const [uploading, setUploading] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   // alt satır yalnızca bir şey çalışmıyorsa görünür
   const problem = !health
@@ -392,27 +390,6 @@ function Sidebar({
           : null;
   const shown = all ? projects : projects.filter((p, i) => i < SHOWN || p.id === current);
 
-  const submit = async () => {
-    if (!file) return;
-    setUploading(true);
-    setErr(null);
-    const fd = new FormData();
-    fd.append("file", file);
-    fd.append("preset", preset);
-    fd.append("smart", String(smart));
-    if (instruction) fd.append("instruction", instruction);
-    try {
-      const r = await api.create(fd);
-      setFile(null);
-      setInstruction("");
-      onCreated(r.project.id, Promise.resolve(r.job));
-    } catch (e: any) {
-      setErr(e.message);
-    } finally {
-      setUploading(false);
-    }
-  };
-
   return (
     <aside className="side glass" aria-label="Projeler">
       <div className="side-top">
@@ -422,47 +399,7 @@ function Sidebar({
           </span>
           <Heading level={4}>ai kurgu</Heading>
         </HStack>
-        <FileInput
-          label="Video"
-          isLabelHidden
-          mode="dropzone"
-          accept="video/*"
-          placeholder="Videoyu sürükle veya seç"
-          value={file}
-          onChange={(f) => setFile(Array.isArray(f) ? (f[0] ?? null) : f)}
-        />
-        {file && (
-          <>
-            <SegmentedControl label="Format" value={preset} onChange={setPreset} size="sm" layout="fill">
-              {PRESETS.map(([k, label]) => (
-                <SegmentedControlItem key={k} value={k} label={label} />
-              ))}
-            </SegmentedControl>
-            <Text type="supporting" color="secondary">
-              {PRESETS.find((p) => p[0] === preset)?.[2]}
-            </Text>
-            <CheckboxInput label="Tam otomatik kurgu" value={smart} onChange={setSmart} />
-            {smart && (
-              <TextInput
-                label="İstek"
-                isLabelHidden
-                size="sm"
-                placeholder="İstek (isteğe bağlı): enerjik, eğitici…"
-                value={instruction}
-                onChange={setInstruction}
-              />
-            )}
-            <Button
-              label={uploading ? "Yükleniyor…" : "Kurguya başla"}
-              variant="primary"
-              width="100%"
-              isLoading={uploading}
-              isDisabled={!file || busy}
-              onClick={submit}
-            />
-          </>
-        )}
-        {err && <Banner status="error" title={err} />}
+        <Button label="Yeni video" width="100%" icon={<Icon icon={PlusIcon} />} onClick={onNew} />
       </div>
       <div className="side-list">
         <List density="balanced" hasDividers={false}>
@@ -498,23 +435,6 @@ function JobBar({ job }: { job: Partial<JobInfo> }) {
     <div className="glass card keep-case">
       <ProgressBar label={`${stage}${job.message ? ` · ${job.message}` : ""}`} value={pct} max={100} hasValueLabel />
     </div>
-  );
-}
-
-function Welcome({ health }: { health: any }) {
-  return (
-    <main className="welcome">
-      <div className="glass">
-        <span className="mark">
-          <FilmIcon aria-hidden="true" />
-        </span>
-        <h1 className="t-title">videonu yükle, gerisini ai halletsin</h1>
-        <p className="t-body">
-          Tekrarları ve sessizlikleri keser, altyazı, b-roll, animasyon ve müzik ekler. Hepsi kendi bilgisayarında, açık kaynak modellerle.
-        </p>
-        {health?.offline && <Banner status="error" title="Sunucu kapalı. Terminalde: uv run kurgu serve" />}
-      </div>
-    </main>
   );
 }
 

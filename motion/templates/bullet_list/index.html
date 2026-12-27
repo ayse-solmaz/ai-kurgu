@@ -14,9 +14,12 @@
   /* apple */
   [data-theme="apple"] .card .title::before { display: none; }
   [data-theme="apple"] .item { border-top-color: rgba(255,255,255,.12); }
-  [data-theme="apple"] .item .icon { border-radius: 3.4vw; background: rgba(255,255,255,.1); }
-  [data-theme="apple"] .item .txt { font-weight: 600; }
-  [data-theme="apple"] .check { color: #fff; font: 700 3.4vw "Inter"; }
+  [data-theme="apple"] .card { padding: 3.6vw 5vw 2.4vw; }
+  [data-theme="apple"] .card .title { font-size: 6.2vw; margin-bottom: 1.6vw; }
+  [data-theme="apple"] .item { padding: 1.5vw 0; }
+  [data-theme="apple"] .item .icon { width: 9.4vw; height: 9.4vw; border-radius: 2.8vw; background: var(--accent); }
+  [data-theme="apple"] .item .txt { font: 600 5vw/1.15 "Inter"; }
+  [data-theme="apple"] .check { display: none; }
 </style>
 </head>
 <body>
@@ -32,7 +35,7 @@
   items.forEach((it, i) => {
     const d = 0.45 + i * gap;
     const row = K.at(K.el("div", "item a-slide-l"), d);
-    row.appendChild(K.icon(it.icon_svg));
+    if (it.icon_svg) row.appendChild(K.icon(it.icon_svg));
     row.appendChild(K.el("div", "txt", K.esc(it.text)));
     row.appendChild(K.at(K.el("div", "check a-pop", "✓"), d + 0.25));
     card.appendChild(row);

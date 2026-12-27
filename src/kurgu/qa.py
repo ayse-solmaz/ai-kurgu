@@ -28,7 +28,7 @@ ERROR, WARN = "hata", "uyarı"
 
 @dataclass
 class Issue:
-    kind: str  # cut_clip | leftover_repeat | fragment | timing | face | icon | overlap | density | story_end
+    kind: str  # cut_clip | leftover_repeat | fragment | timing | look | face | icon | overlap | density | story_end
     severity: str
     msg: str
     at: float | None = None  # çıktıdaki saniye
@@ -103,7 +103,7 @@ def check(project, tl=None, measure_cards: bool = True) -> dict:
     from .agent.animator import _card_texts, content_anchor
     from .agent.planner import kept_sentences
     from .core.config import load_preset
-    from .generate.motion_gfx import list_templates, motion_span
+    from .generate.motion_gfx import list_templates, look_problems, motion_span
 
     tl = tl or project.timeline()
     tr = project.transcript()
@@ -179,6 +179,8 @@ def check(project, tl=None, measure_cards: bool = True) -> dict:
             issues.append(Issue("render", ERROR, f"{m.template} kartı render edilemedi (videoda görünmüyor)", sp[0], m.id,
                                 fixable=True))
             continue
+        for why in look_problems(project.abs(m.asset)):
+            issues.append(Issue("look", ERROR, f"{m.template}: {why}", sp[0], m.id, fixable=True))
         icon_fields = [k for k, p in (tpl.spec.get("params") or {}).items() if p.get("type") == "icon"] if tpl else []
         if any(m.params.get(k) for k in icon_fields) and not m.icons:
             issues.append(Issue("icon", WARN, f"{m.template}: ikon bulunamadı (boş daire)", sp[0], m.id, fixable=True))
@@ -259,6 +261,9 @@ def auto_fix(project, tl, report: dict | None = None, rounds: int = 2) -> dict:
                     m.anchor = Anchor(word_start=hit[1], word_end=hit[1])
                     changed.append(m.id)
                     log.append(f"{m.id}: söylendiği ana taşındı")
+            elif iss["kind"] == "look":  # görünüşü bozuk kart videoya girmez
+                tl.motions = [x for x in tl.motions if x.id != m.id]
+                log.append(f"{m.id}: görünüşü bozuk olduğu için çıkarıldı ({iss['msg']})")
             elif iss["kind"] == "render":
                 if iss in fixable and _ > 0:  # ikinci turda hâlâ render edilemiyorsa kart çıkarılır
                     tl.motions = [x for x in tl.motions if x.id != m.id]
@@ -285,8 +290,8 @@ def auto_fix(project, tl, report: dict | None = None, rounds: int = 2) -> dict:
                     continue
                 h = box[1] - box[0]
                 spec = ((tpls.get(m.template).spec.get("params") or {}).get("position") or {}) if tpls.get(m.template) else {}
-                # base.css yuvaları: üst 9vh'den aşağı, orta 32vh'den aşağı, alt 70vh'ye kadar yukarı
-                slots = {"top": (0.09, 0.09 + h), "center": (0.32, 0.32 + h), "bottom": (0.70 - h, 0.70)}
+                # base.css yuvaları: üst 7vh'den aşağı, orta 32vh'den aşağı, alt 70vh'ye kadar yukarı
+                slots = {"top": (0.07, 0.07 + h), "center": (0.32, 0.32 + h), "bottom": (0.70 - h, 0.70)}
                 allowed = [p for p in spec.get("values", []) if p in slots]
                 ov = lambda r: max(0.0, min(r[1], band["bottom"]) - max(r[0], band["top"]))
                 best = min(allowed, key=lambda p: ov(slots[p])) if allowed else None

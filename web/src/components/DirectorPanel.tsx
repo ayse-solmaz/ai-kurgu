@@ -1,13 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { ChatBubbleLeftIcon, FilmIcon, PhotoIcon, SparklesIcon, UserIcon } from "@heroicons/react/24/outline";
 import { useEffect, useState } from "react";
@@ -47,7 +44,7 @@ function ScriptView({ s }: { s: Senaryo }) {
   );
 }
 
-/** Yönetmen ajanı: stil talimatı, senaryo ve (gelişmiş) alt ajanların sistem prompt'ları. */
+/** Stil talimatı ve senaryo. Ajanların sistem prompt'ları ve modelleri agents.yaml dosyasında ayarlanır. */
 export function DirectorPanel({
   view,
   busy,
@@ -60,8 +57,6 @@ export function DirectorPanel({
   const [cfg, setCfg] = useState<AgentsConfig | null>(null);
   const [style, setStyle] = useState("");
   const [script, setScript] = useState<Senaryo | null>(null);
-  const [dirty, setDirty] = useState(false);
-  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     api.agents().then((c) => {
@@ -81,22 +76,10 @@ export function DirectorPanel({
     );
   }
 
-  const setAgent = (key: string, field: "system" | "model" | "think", value: string | boolean) => {
-    setCfg({ ...cfg, agents: { ...cfg.agents, [key]: { ...cfg.agents[key], [field]: value } } });
-    setDirty(true);
-    setSaved(false);
-  };
-
-  const save = async () => {
-    setCfg(await api.saveAgents(cfg));
-    setDirty(false);
-    setSaved(true);
-  };
-
   return (
     <VStack gap={4} padding={4}>
       <VStack gap={3}>
-        <Heading level={4}>Yönetmene talimat</Heading>
+        <Heading level={4}>Nasıl bir video olsun?</Heading>
         <HStack gap={1} wrap="wrap">
           {Object.entries(cfg.style_presets || {}).map(([name, text]) => (
             <ToggleButton key={name} label={name} size="sm" isPressed={style === text} onPressedChange={() => setStyle(text)} />
@@ -116,27 +99,6 @@ export function DirectorPanel({
         </>
       )}
 
-      <Divider />
-      <Collapsible defaultIsOpen={false} trigger={<Text color="secondary">Gelişmiş: ajan ayarları</Text>}>
-        <VStack gap={3}>
-          {Object.entries(cfg.agents).map(([key, a]) => (
-            <Collapsible key={key} defaultIsOpen={false} trigger={<Text weight="medium">{a.title || key}</Text>}>
-              <VStack gap={2}>
-                <TextArea
-                  label="Sistem prompt'u"
-                  description={a.system === "builtin" ? "Yerleşik prompt kullanılıyor; değiştirmek için yaz." : undefined}
-                  rows={6}
-                  value={a.system === "builtin" ? "" : a.system}
-                  onChange={(v) => setAgent(key, "system", v || "builtin")}
-                />
-                <TextInput label="Model" description="Boş = varsayılan model" size="sm" value={a.model} onChange={(v) => setAgent(key, "model", v)} />
-                <CheckboxInput label="Düşünme modu" value={!!a.think} onChange={(v) => setAgent(key, "think", v)} />
-              </VStack>
-            </Collapsible>
-          ))}
-          <Button label={saved && !dirty ? "Kaydedildi" : "Kaydet"} size="sm" isDisabled={!dirty} onClick={save} />
-        </VStack>
-      </Collapsible>
     </VStack>
   );
 }

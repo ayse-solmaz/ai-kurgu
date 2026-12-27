@@ -59,6 +59,9 @@ async function run(jobPath) {
   await win.webContents.executeJavaScript("window.__kurguReady");
 
   const total = Math.max(1, Math.round(duration * fps));
+  // bütün öğeler yerine oturmuşken (çıkış animasyonundan hemen önce) denetle
+  await win.webContents.executeJavaScript(`window.__kurguSeek(${Math.max(duration - 0.5, 0).toFixed(3)})`);
+  const problems = await win.webContents.executeJavaScript("window.__kurguCheck ? window.__kurguCheck() : []");
   for (let i = 0; i < total; i++) {
     await win.webContents.executeJavaScript(`window.__kurguSeek(${(i / fps).toFixed(5)})`);
     // Seek, sayfada iki animasyon karesi bekler; ardından güncel yüzeyi doğrudan yakala.
@@ -71,7 +74,7 @@ async function run(jobPath) {
     fs.writeFileSync(path.join(outDir, `${String(i).padStart(5, "0")}.png`), out.toPNG());
   }
   win.destroy();
-  fs.writeFileSync(path.join(outDir, "done.json"), JSON.stringify({ frames: total }));
+  fs.writeFileSync(path.join(outDir, "done.json"), JSON.stringify({ frames: total, problems }));
 }
 
 module.exports = { run };

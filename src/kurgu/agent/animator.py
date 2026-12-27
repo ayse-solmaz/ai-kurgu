@@ -35,6 +35,10 @@ karşıya konuyorsa -> compare; birinin sözü aktarılıyorsa ya da ana fikir t
 - Tam ekran şablonları (process_steps, timeline) videoda en fazla 2 kez kullan.
 - Metinler videonun dilinde, kısa ve konuşulanla birebir uyumlu olsun. İkon alanlarına İNGİLİZCE tek-iki \
 kelimelik anahtar kelime yaz (ör. 'brain', 'thermometer', 'microbe').
+- Ekrandaki yazı tek başına okunduğunda anlamlı olsun: yarım cümle, tek başına zamir veya bağlaç yazma. \
+Konuşmacının kendi kelimelerini kullan, konuşmada olmayan bilgi ekleme.
+- word_slam öğelerini anlamlı parçalara böl (tek tek "bu", "iyi" değil); vurucu sonucu yaz, soruyu yarım bırakma.
+- timeline 'when' alanına yalnızca zaman yaz (yıl, dönem, "önce", "bugün").
 - 'phrase' alanı cümleden birebir kopyalanır; animasyon o kelimelerde başlar."""
 
 
@@ -63,6 +67,18 @@ def _model() -> str:
     return (a.get("model") or "").strip() or get_config().models.llm
 
 
+def batches(slots: list, size: int = 8) -> list[list]:
+    """Dilimleri en fazla `size`'lık, birbirine yakın büyüklükte gruplara böler (9 dilim -> 5 + 4)."""
+    n = -(-len(slots) // size)
+    return [slots[len(slots) * i // n:len(slots) * (i + 1) // n] for i in range(n)]
+
+
+def limits(duration: float) -> tuple[int, int]:
+    """(tam ekran sınırı, aynı şablon sınırı): iki dakikadan kısa videoda 2, uzun videoda süreyle artar."""
+    n = max(2, round(duration / 45))
+    return n, n
+
+
 def _overlaps(a, b, margin=0.6) -> bool:
     return a[0] < b[1] + margin and b[0] < a[1] + margin
 
@@ -78,7 +94,7 @@ def plan_motions(project: Project, tl: Timeline, tr: Transcript, progress: Progr
     tm = tl.time_map()
     sents = kept_sentences(tr, tm)
     start_guard = 3.0 if any(t.style == "hook" for t in tl.texts) else 0.5
-    slots = make_slots(sents, every, start_guard)[:8]
+    slots = make_slots(sents, every, start_guard)
     if not slots:
         return []
     for slot in slots:  # sayı ipucu
@@ -87,14 +103,17 @@ def plan_motions(project: Project, tl: Timeline, tr: Transcript, progress: Progr
                 s.text = f"{s.text} (sayı)"
     if progress:
         progress("plan", 0.6, f"Animasyon tasarımcısı çalışıyor ({len(slots)} dilim)")
-    plan = chat_json(
-        [{"role": "system", "content": _system() + (f"\n\n{notes}" if notes else "")},
-         {"role": "user", "content": (
-             f"Şablon kataloğu:\n{catalog_for_llm(tpls)}\n\n"
-             f"Aşağıda {len(slots)} zaman dilimi var. Her dilim için en fazla bir animasyon öner.\n\n"
-             f"{format_slots(slots)}")}],
-        MotionPlan, model=_model(), max_tokens=2200,
-    )
+    # uzun video parça parça sorulur: tek istekte en çok 8 öneri dönebilir, gerisi animasyonsuz kalmasın
+    plan = MotionPlan()
+    for part in batches(slots):
+        plan.motions += chat_json(
+            [{"role": "system", "content": _system() + (f"\n\n{notes}" if notes else "")},
+             {"role": "user", "content": (
+                 f"Şablon kataloğu:\n{catalog_for_llm(tpls)}\n\n"
+                 f"Aşağıda {len(part)} zaman dilimi var. Her dilim için en fazla bir animasyon öner.\n\n"
+                 f"{format_slots(part)}")}],
+            MotionPlan, model=_model(), max_tokens=2200,
+        ).motions
     # Anlatım garantisi: tam ekran açıklayıcı (süreç/zaman çizelgesi) seçilmediyse odaklı ikinci soru
     full_ids = {t.id for t in tpls.values() if t.layout == "full"}
     if full_ids and not any(p.template in full_ids for p in plan.motions) and \
@@ -290,6 +309,71 @@ def junk_reason(tpl, params: dict, sents: list, sentence_id: int) -> str | None:
     return None
 
 
+# vurgu yazısı bunlarla bitiyorsa devamı eksiktir ("Mesele şuydu", "kahve iyiyse neden")
+_OPEN_END = _DANGLING_END | {"şuydu", "şudur", "şöyle", "böyle", "peki", "neden", "niye", "nasıl", "çünkü", "yani", "ise"}
+_TIME = re.compile(r"\d|yıl|yüzyıl|\bçağ|dönem|\bgün|\bay(?:da|lar|ı)?\b|hafta|saat|dakika|saniye|sabah|öğle|akşam|gece|"
+                   r"önce|sonra|bugün|dün|yarın|şimdi|\bilk\b|\bson\b|başlangıç|gelecek|eski|"
+                   r"ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık", re.I)
+
+
+def shortened(raw: dict, params: dict) -> str | None:
+    """Doğrulama uzun metni sessizce kısalttıysa ekranda yarım cümle kalır: kart olduğu gibi kullanılmaz."""
+    def pairs(a, b, name=""):
+        if isinstance(a, str) and isinstance(b, str):
+            yield name, a.strip(), b
+        elif isinstance(a, dict) and isinstance(b, dict):
+            for k in b:
+                yield from pairs(a.get(k), b[k], k)
+        elif isinstance(a, list) and isinstance(b, list):
+            for x, y in zip(a, b):
+                yield from pairs(x, y, name)
+    for name, a, b in pairs(raw, params):
+        if name != "icon" and len(b) < len(a.rstrip(",;:-— ")):
+            return f"'{name}' alanı karta sığmıyor, en fazla {max(len(b), 8)} karakterlik tam bir ifade yaz"
+    return None
+
+
+def spoken_share(texts: list[str], sents: list, sentence_id: int, before: int = 2, after: int = 4) -> float:
+    """Karttaki anlamlı kelimelerin ne kadarı o an çevresinde söyleniyor (0-1). Ekler yok sayılır."""
+    keys = {_stem(w) for t in texts for w in _words(t) if len(w) >= 3 and w not in _DANGLING_END}
+    if not keys:
+        return 1.0
+    i = next((n for n, s in enumerate(sents) if s.id == sentence_id), 0)
+    said = {_stem(w) for s in sents[max(0, i - before):i + after + 1] for w in _words(s.text)}
+    # ortak kök: "öğütme" ~ "öğütün", "kedi" ~ "kediler"
+    ok = lambda k: any(k == w or len(k) >= 3 and w.startswith(k) or len(w) >= 4 and k[:4] == w[:4] for w in said)
+    return sum(ok(k) for k in keys) / len(keys)
+
+
+def content_reason(tpl, params: dict, sents: list, sentence_id: int) -> str | None:
+    """İçerik kapısı: vurgu tek başına anlamlı mı, zaman çizelgesi zaman gösteriyor mu, yazılanlar söyleniyor mu?"""
+    if tpl.id == "word_slam":
+        text = " ".join(str(w) for w in params.get("words") or [])
+        w = _words(text)
+        if not w or w[-1] in _OPEN_END:
+            return "word_slam: vurgu yarım kalıyor, tek başına anlamlı 2-5 kelime seç"
+        if len(w) > 6:
+            return "word_slam: çok uzun, en vurucu 2-5 kelimeyi seç"
+        if all(x in _OPEN_END or len(x) < 3 for x in w):
+            return "word_slam: yalnızca bağlaç ve zamir var"
+    if tpl.id == "timeline" and not any(_TIME.search(str(p.get("when", ""))) for p in params.get("points") or []):
+        return "timeline: 'when' alanlarında zaman yok; sıra anlatılıyorsa process_steps, değilse bullet_list kullan"
+    texts: list[str] = []
+    for name, spec in tpl.spec.get("params", {}).items():
+        v = params.get(name)
+        if spec.get("type") == "string" and isinstance(v, str) and name not in ("prefix", "suffix", "unit"):
+            texts.append(v)
+        elif spec.get("type") == "list" and isinstance(v, list):
+            for it in v:
+                texts += [str(it[k]) for k in ("when", "label", "text") if it.get(k)] if isinstance(it, dict) else [str(it)]
+    full = tpl.layout == "full" or tpl.id == "bullet_list"  # uzun anlatımlar daha çok cümleye yayılır
+    share = spoken_share(texts, sents, sentence_id, 3 if full else 2, 10 if full else 4)
+    if share < 0.5:
+        return (f"{tpl.id}: karttaki kelimelerin yalnızca %{share * 100:.0f}'i o sırada söyleniyor; "
+                "konuşmacının kendi kelimelerini kullan")
+    return None
+
+
 def _stem(word: str) -> str:
     from ..analyze.fillers import normalize
 
@@ -405,13 +489,16 @@ def place_with_feedback(tl: Timeline, tr: Transcript, sents: list, picks: list[M
 
 
 def place_picks(tl: Timeline, tr: Transcript, sents: list, picks_in: list[MotionPick], tpls: dict,
-                start_guard: float, report: dict | None = None, max_full: int = 2, max_same: int = 2,
+                start_guard: float, report: dict | None = None, max_full: int | None = None, max_same: int | None = None,
                 full_guard: float = 8.0,
                 feedback: list[tuple[MotionPick, str]] | None = None) -> list[MotionItem]:
     """Önerilen animasyonları doğrular ve kurallara göre yerleştirir (sayı doğrulama, çakışma, tam ekran sınırı,
     aynı şablon sınırı, açılışta tam ekran yasağı, b-roll). `feedback` verilirse içeriği reddedilen öneriler
     kurtarma kartına çevrilmez, (öneri, neden) olarak oraya yazılır."""
     tm = tl.time_map()
+    auto_full, auto_same = limits(tl.output_duration())
+    max_full = auto_full if max_full is None else max_full
+    max_same = auto_same if max_same is None else max_same
     words = tr.word_map()
     by_id = {s.id: s for s in sents}
     taken = [m for m in tl.motions]
@@ -488,7 +575,9 @@ def place_picks(tl: Timeline, tr: Transcript, sents: list, picks_in: list[Motion
             if feedback is not None:
                 feedback.append((pick, str(e)))
             continue
-        bad = junk_reason(tpl, params, sents, s.id)
+        cut = shortened(raw, params)
+        bad = (f"{tpl.id}: {cut}" if cut else None) or junk_reason(tpl, params, sents, s.id) \
+            or content_reason(tpl, params, sents, s.id)
         if bad:
             rejected.append(bad)
             if not second:

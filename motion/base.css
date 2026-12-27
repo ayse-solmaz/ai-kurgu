@@ -99,8 +99,16 @@ body { font-family: "Inter", "Segoe UI", sans-serif; color: #fff; -webkit-font-s
 
 /* ------------------------------------------------------------ yerleşim: kart şablonları */
 .card-slot { position: absolute; left: 6vw; right: 6vw; display: flex; justify-content: center; }
-.pos-top { top: 9vh; }
+.pos-top { top: 7vh; } /* yüzden uzak, platform düğmelerinin altında */
 .pos-center { top: 32vh; }
+@media (min-aspect-ratio: 1/1) { /* yatay video: genişliğe göre ölçülen kart ekranı kaplamasın */
+  .card-slot { zoom: 0.5; }
+  .pos-top { top: 14vh; }
+  .pos-center { top: 64vh; }
+  #stage .col { zoom: 0.42; left: 56vw; right: 56vw; }
+  #stage .badge { width: 15vw; height: 15vw; }
+  #stage .badge .icon { width: 9.4vw; height: 9.4vw; }
+}
 .pos-bottom { bottom: 30vh; } /* altyazının üstünde kalır */
 
 /* ============================================================ TEMA: apple
@@ -116,9 +124,9 @@ body { font-family: "Inter", "Segoe UI", sans-serif; color: #fff; -webkit-font-s
   --danger: #FF453A;   /* systemRed */
   --ok: #30D158;       /* systemGreen */
   --warn: #FFD60A;     /* systemYellow */
-  --label-2: rgba(235, 235, 245, 0.62); /* secondaryLabel */
-  --glass: linear-gradient(165deg, rgba(72, 72, 78, 0.50), rgba(30, 30, 34, 0.44));
-  --stroke: rgba(255, 255, 255, 0.20);
+  --label-2: rgba(240, 240, 248, 0.88); /* açık renk duvarın önünde de okunmalı */
+  --glass: linear-gradient(165deg, rgba(38, 38, 46, 0.76), rgba(16, 16, 21, 0.74)); /* beyaz yazı her videoda okunsun */
+  --stroke: rgba(255, 255, 255, 0.16);
   --spring: cubic-bezier(0.32, 1.32, 0.56, 1);
   --smooth: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -127,15 +135,15 @@ body { font-family: "Inter", "Segoe UI", sans-serif; color: #fff; -webkit-font-s
   background: var(--glass);
   border: 0.14vw solid var(--stroke);
   border-radius: 5.4vw;
-  box-shadow: 0 2.4vw 6vw rgba(0, 0, 0, 0.20), inset 0 0.16vw 0 rgba(255, 255, 255, 0.30), inset 0 -0.12vw 0 rgba(255, 255, 255, 0.07);
+  box-shadow: 0 2.4vw 6vw rgba(0, 0, 0, 0.20), inset 0 0.16vw 0 rgba(255, 255, 255, 0.18), inset 0 -0.12vw 0 rgba(255, 255, 255, 0.05);
 }
 [data-theme="apple"] .glass::before { /* cam kenarındaki ışık kırılması */
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 34%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07), transparent 34%),
     radial-gradient(90% 50% at 85% 110%, rgba(255, 255, 255, 0.07), transparent 60%);
 }
 [data-theme="apple"] .fullbg { /* tam ekran: bulanık videonun üstünde koyu buzlu katman */
-  background: radial-gradient(120% 80% at 50% 0%, rgba(40, 40, 46, 0.46), rgba(8, 8, 10, 0.62));
+  background: radial-gradient(120% 80% at 50% 0%, rgba(26, 26, 32, 0.80), rgba(6, 6, 9, 0.90));
   animation: k-bg-in 0.5s ease-out both;
 }
 [data-theme="apple"] .title { font-family: "Inter Tight", "Inter", sans-serif; font-weight: 700; letter-spacing: -0.02em; line-height: 1.08; }

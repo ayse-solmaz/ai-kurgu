@@ -296,7 +296,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 
 const QA_KIND: Record<string, string> = {
   cut_clip: "Kesim", leftover_repeat: "Tekrar", fragment: "Cümle", timing: "Zamanlama", face: "Yerleşim",
-  icon: "İkon", overlap: "Çakışma", density: "Yoğunluk", story_end: "Hikâye",
+  icon: "İkon", look: "Görünüş", render: "Çizim", overlap: "Çakışma", density: "Yoğunluk", story_end: "Hikâye",
 };
 
 /** Ajanın kendi çıktısını ölçtüğü kalite denetimi: puan ve sorunlar (tıklayınca o ana gider). */

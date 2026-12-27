@@ -21,7 +21,11 @@
   /* apple */
   [data-theme="apple"] .bubble { border-radius: 8.4vw; background: var(--glass); border: .14vw solid var(--stroke); box-shadow: 0 2vw 6vw rgba(0,0,0,.2), inset 0 .16vw 0 rgba(255,255,255,.3); }
   [data-theme="apple"] .ring, [data-theme="apple"] .spark { display: none; }
-  [data-theme="apple"] .label { font-weight: 600; }
+  /* ikon ve etiket tek parça: yatay cam hap */
+  [data-theme="apple"] .wrap { flex-direction: row; gap: 3.6vw; max-width: 88vw; padding: 2.6vw 6vw 2.6vw 2.6vw; border-radius: 7.4vw; }
+  [data-theme="apple"] .bubble { width: 17vw; height: 17vw; border: none; border-radius: 5vw; background: var(--accent); box-shadow: none; }
+  [data-theme="apple"] .bubble .icon { width: 10.6vw; height: 10.6vw; }
+  [data-theme="apple"] .label { padding: 0; font-size: 7.2vw; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -30,9 +34,10 @@
 <script>
   const P = K.params;
   const slot = K.el("div", `card-slot pos-${P.position || "top"}`);
-  const wrap = K.el("div", "wrap");
+  const apple = document.documentElement.dataset.theme === "apple";
+  const wrap = K.at(K.el("div", apple ? "wrap glass a-rise" : "wrap"), 0);
   const pop = K.at(K.el("div", "a-pop"), 0);
-  const floater = K.at(K.el("div", "a-float"), 0);
+  const floater = K.at(K.el("div", apple ? "" : "a-float"), 0);
   const bubble = K.el("div", "bubble");
   bubble.appendChild(K.icon(P.icon_svg));
   bubble.appendChild(K.at(K.el("div", "ring"), 0));
@@ -46,7 +51,7 @@
     bubble.appendChild(s);
   }
   floater.appendChild(bubble); pop.appendChild(floater); wrap.appendChild(pop);
-  wrap.appendChild(K.at(K.el("div", "label glass title a-rise", K.esc(P.label)), 0.28));
+  wrap.appendChild(K.at(K.el("div", `label title a-rise${apple ? "" : " glass"}`, K.esc(P.label)), 0.28));
   slot.appendChild(wrap);
   document.getElementById("stage").appendChild(slot);
 </script>

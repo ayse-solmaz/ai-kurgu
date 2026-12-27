@@ -25,6 +25,12 @@
   [data-theme="apple"] .w.alt2 { color: #fff; }
   [data-theme="apple"] .w.chip { background: var(--accent); color: #fff; border-radius: 99vw; padding: .5vw 4.4vw; text-shadow: none; box-shadow: 0 1.4vw 4vw rgba(10,132,255,.35); }
   [data-theme="apple"] .shock { display: none; }
+  /* kelimeler tek cam panelde yan yana: yüze inmez, arkadaki tabela veya saçla karışmaz */
+  [data-theme="apple"] .stack { flex-flow: row wrap; justify-content: center; gap: 1.6vw 2.6vw; max-width: 88vw; padding: 3.6vw 5vw; }
+  [data-theme="apple"] .w { font-size: var(--fs, 10vw); word-spacing: .1em; padding: 0; text-shadow: none; }
+  [data-theme="apple"] .w.alt { color: #fff; }
+  [data-theme="apple"] .w.chip { padding: .4vw 3.4vw .7vw; box-shadow: none; }
+  [data-theme="apple"] .em { width: 11vw; height: 11vw; margin: 0 .6vw 0 0; }
   @keyframes slam-apple { from { opacity: 0; transform: scale(1.35); filter: blur(1.2vw); } to { opacity: 1; transform: none; filter: none; } }
 </style>
 </head>
@@ -35,7 +41,10 @@
   const P = K.params;
   const words = (Array.isArray(P.words) ? P.words : String(P.words || "").split(" ")).slice(0, 4);
   const slot = K.el("div", `card-slot pos-${P.position || "top"}`);
-  const stack = K.el("div", "stack");
+  const apple = document.documentElement.dataset.theme === "apple";
+  const stack = K.el("div", apple ? "stack glass a-rise" : "stack");
+  const chars = words.join(" ").length;
+  stack.style.setProperty("--fs", `${chars > 26 ? 7 : chars > 18 ? 8.2 : 10}vw`);
   if (P.icon_svg) stack.appendChild(K.at(K.icon(P.icon_svg, "icon em a-pop"), 0));
   const step = Math.min(0.32, (K.duration - 1.0) / Math.max(words.length, 1));
   const styles = ["", "alt", "chip", "alt2"];

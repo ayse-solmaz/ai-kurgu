@@ -162,7 +162,6 @@ input, textarea, pre, code, .keep-case, .keep-case * { text-transform: none; }
 .rail svg { width: 22px; height: 22px; }
 .rail button:hover { background: var(--action-soft); }
 .rail button[aria-current="page"] { background: var(--action); color: var(--on-action); }
-.rail .count { position: absolute; top: 4px; right: 8px; min-width: 18px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--solid); color: var(--action-text); font: var(--type-label); line-height: 18px; }
 
 .welcome { display: grid; place-items: center; padding: var(--space-6); }
 .welcome > div { display: grid; justify-items: center; gap: var(--space-4); max-width: 520px; padding: var(--space-7) var(--space-6); text-align: center; }
@@ -177,9 +176,6 @@ input, textarea, pre, code, .keep-case, .keep-case * { text-transform: none; }
 .speech { position: absolute; top: 0; height: 100%; background: color-mix(in srgb, var(--action) 34%, transparent); }
 
 /* Sahne beyazı: videonun üstündeki düğme, sayfadaki temaya bağlı değildir */
-.play { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 64px; height: 64px; border: 1px solid var(--edge); border-radius: 50%; background: var(--action); color: var(--on-action); cursor: pointer; transition: background var(--t-fast) var(--ease); }
-.play:hover { background: var(--action-hover); }
-.play svg { width: 28px; height: 28px; margin-left: 3px; }
 
 @media (max-width: 1239px) {
   .app { grid-template-columns: 240px minmax(0, 1fr); }

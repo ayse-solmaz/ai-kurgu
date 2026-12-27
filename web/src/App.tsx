@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -119,6 +118,7 @@ export default function App() {
     setOutT(o);
     setSrcT(s);
   }, []);
+  const [playing, setPlaying] = useState(false);
   const busy = !!job;
   // masaüstü uygulamasında: iş sürerken bilgisayarın uykuya geçmesini engelle
   useEffect(() => {
@@ -163,11 +163,6 @@ export default function App() {
       <div className="bar-title">
         <VStack gap={0}>
           <h1 className="t-section keep-case truncate">{view.timeline?.meta.title || view.info.name}</h1>
-          <Text type="supporting" color="secondary" maxLines={1}>
-            {view.info.preset}
-            {view.timeline ? ` · ${view.timeline.output.width}×${view.timeline.output.height}` : ""} · v{view.info.current_version}
-            {view.output_duration ? ` · ${fmt(view.output_duration)}` : ""}
-          </Text>
         </VStack>
       </div>
       {view.renders.length > 0 && (
@@ -179,23 +174,14 @@ export default function App() {
             width="100%"
             value={renderName ?? "__live"}
             onChange={(v) => setRenderName(v === "__live" ? null : v)}
-            options={[{ value: "__live", label: "Canlı düzenleme önizlemesi" }, ...view.renders.map((r) => ({ value: r.name, label: r.name }))]}
+            options={[{ value: "__live", label: "Düzenleme" }, ...view.renders.map((r) => ({ value: r.name, label: renderLabel(r.name) }))]}
           />
         </div>
       )}
       {renderName && (
         <Button label="İndir" size="sm" variant="ghost" icon={<Icon icon={ArrowDownTrayIcon} />} href={media.render(view.info.id, renderName, true)} />
       )}
-      <Button
-        label="Otomatik kurgu"
-        size="sm"
-        icon={<Icon icon={SparklesIcon} />}
-        isDisabled={busy || !view.timeline}
-        tooltip="Analiz araçları, senarist ve ajanlarla baştan kurgula"
-        onClick={() => follow(api.direct(view.info.id, null))}
-      />
-      <Button label="Önizleme" size="sm" isDisabled={busy || !view.timeline} onClick={() => follow(api.render(view.info.id, true))} />
-      <Button label="Final render" size="sm" variant="primary" isDisabled={busy || !view.timeline} onClick={() => follow(api.render(view.info.id, false))} />
+      <Button label="Videoyu oluştur" size="sm" variant="primary" isDisabled={busy || !view.timeline} onClick={() => follow(api.render(view.info.id, false))} />
     </header>
   );
 
@@ -208,7 +194,6 @@ export default function App() {
     ["chat", "Sohbet", ChatBubbleLeftIcon],
     ["info", "Bilgi", InformationCircleIcon],
   ];
-  const counts: Partial<Record<Tab, number>> = { broll: view.items?.brolls.length ?? 0, motion: view.items?.motions?.length ?? 0 };
 
   const side = (
     <section className="panel glass" aria-label="Düzenleme paneli">
@@ -281,7 +266,6 @@ export default function App() {
         <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => openTab(k)}>
           <TabIcon aria-hidden="true" />
           {label}
-          {!!counts[k] && <span className="count">{counts[k]}</span>}
         </button>
       ))}
     </nav>
@@ -295,18 +279,14 @@ export default function App() {
         <>
           <div className="stage glass">
             <div className="stage-video">
-              <Player ref={player} view={view} tm={tm} renderName={renderName} onTime={onTime} />
+              <Player ref={player} view={view} tm={tm} renderName={renderName} onTime={onTime} onPlaying={setPlaying} />
             </div>
             <div className="transport">
-              <PlayButton onToggle={() => player.current?.toggle()} />
+              <PlayButton playing={playing} onToggle={() => player.current?.toggle()} />
               <Text type="supporting" color="secondary" hasTabularNumbers>
-                {fmt(outT)} / {fmt(renderName ? outT : tm.duration)}
+                {fmt(outT)}
+                {!renderName && ` / ${fmt(tm.duration)}`}
               </Text>
-              {!renderName && (
-                <Text type="supporting" color="secondary">
-                  Yaklaşık önizleme
-                </Text>
-              )}
             </div>
           </div>
           {!renderName && (
@@ -340,8 +320,14 @@ export default function App() {
   );
 }
 
-function PlayButton({ onToggle }: { onToggle: () => void }) {
-  const [playing, setPlaying] = useState(false);
+/** "final-v0003-1798373350.mp4" gibi dosya adları yerine tarihli, okunur ad. */
+const renderLabel = (name: string) => {
+  const at = Number(name.match(/-(\d{10})\./)?.[1]);
+  const when = at ? new Date(at * 1000).toLocaleString("tr", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : name;
+  return `${name.startsWith("preview") ? "Önizleme" : "Video"} · ${when}`;
+};
+
+function PlayButton({ playing, onToggle }: { playing: boolean; onToggle: () => void }) {
   return (
     <Button
       label={playing ? "Duraklat" : "Oynat"}
@@ -349,10 +335,7 @@ function PlayButton({ onToggle }: { onToggle: () => void }) {
       variant="ghost"
       isIconOnly
       icon={<Icon icon={playing ? PauseIcon : PlayIcon} />}
-      onClick={() => {
-        onToggle();
-        setPlaying((p) => !p);
-      }}
+      onClick={onToggle}
     />
   );
 }
@@ -397,6 +380,16 @@ function Sidebar({
   const [uploading, setUploading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  // alt satır yalnızca bir şey çalışmıyorsa görünür
+  const problem = !health
+    ? null
+    : health.offline
+      ? "Sunucuya ulaşılamıyor"
+      : !health.ffmpeg
+        ? "Video motoru (ffmpeg) bulunamadı"
+        : !health.models?.llm?.ready
+          ? "Yapay zeka modeli hazır değil"
+          : null;
   const shown = all ? projects : projects.filter((p, i) => i < SHOWN || p.id === current);
 
   const submit = async () => {
@@ -427,12 +420,7 @@ function Sidebar({
           <span className="mark">
             <FilmIcon aria-hidden="true" />
           </span>
-          <VStack gap={0}>
-            <Heading level={4}>ai kurgu</Heading>
-            <Text type="supporting" color="secondary">
-              açık kaynak · yerel
-            </Text>
-          </VStack>
+          <Heading level={4}>ai kurgu</Heading>
         </HStack>
         <FileInput
           label="Video"
@@ -453,7 +441,7 @@ function Sidebar({
             <Text type="supporting" color="secondary">
               {PRESETS.find((p) => p[0] === preset)?.[2]}
             </Text>
-            <CheckboxInput label="Tam otomatik kurgu" description="Senaryo, b-roll, animasyon, müzik ve final video" value={smart} onChange={setSmart} />
+            <CheckboxInput label="Tam otomatik kurgu" value={smart} onChange={setSmart} />
             {smart && (
               <TextInput
                 label="İstek"
@@ -482,7 +470,7 @@ function Sidebar({
             <ListItem
               key={p.id}
               label={<span className="keep-case">{p.name}</span>}
-              description={`${p.preset} · ${STATUS[p.status] ?? p.status} · v${p.current_version}`}
+              description={STATUS[p.status] ?? p.status}
               isSelected={current === p.id}
               onClick={() => onSelect(p.id)}
             />
@@ -492,19 +480,11 @@ function Sidebar({
           <Button label={all ? "Daha az göster" : `Tümünü gör (${projects.length})`} size="sm" variant="ghost" width="100%" onClick={() => setAll(!all)} />
         )}
       </div>
-      {health && (
+      {problem && (
         <div className="side-foot">
-          {health.offline ? (
-            <Text type="supporting" color="secondary">
-              Sunucuya ulaşılamıyor
-            </Text>
-          ) : (
-            <HStack gap={1} wrap="wrap">
-              <Badge label={`ffmpeg ${health.ffmpeg ? "✓" : "✗"}`} variant={health.ffmpeg ? "success" : "error"} />
-              <Badge label={`llm ${health.models?.llm?.ready ? "✓" : "✗"}`} variant={health.models?.llm?.ready ? "success" : "error"} />
-              <Badge label={health.encoder ?? "encoder"} variant="neutral" />
-            </HStack>
-          )}
+          <Text type="supporting" color="secondary">
+            {problem}
+          </Text>
         </div>
       )}
     </aside>

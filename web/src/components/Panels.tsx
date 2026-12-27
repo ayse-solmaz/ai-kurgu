@@ -4,6 +4,7 @@ import { Card } from "@astryxdesign/core/Card";
 import { ChatComposer, ChatLayout, ChatMessage, ChatMessageList, ChatSystemMessage } from "@astryxdesign/core/Chat";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { ClickableCard } from "@astryxdesign/core/ClickableCard";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Divider } from "@astryxdesign/core/Divider";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -48,7 +49,7 @@ export function ChatPanel({ view, onDone, busy }: { view: ProjectView; onDone: (
     }
   };
 
-  const examples = ["İlk 3 saniyeyi kes", "Altyazıları daha büyük yap", "Galaksi kısmına uzay görseli ekle", "Daha enerjik olsun, daha fazla zoom ekle"];
+  const examples = ["İlk 3 saniyeyi kes", "Altyazıları daha büyük yap", "Daha enerjik olsun"];
 
   return (
     <ChatLayout
@@ -60,7 +61,7 @@ export function ChatPanel({ view, onDone, busy }: { view: ProjectView; onDone: (
       <ChatMessageList
         emptyState={
         <VStack gap={2} padding={4}>
-          <Text color="secondary">Kurguyu yazarak düzenle. Örnekler:</Text>
+          <Text color="secondary">Örnekler</Text>
           {examples.map((e) => (
             <Button key={e} label={e} variant="ghost" size="sm" isDisabled={busy || !!status} onClick={() => send(e)} />
           ))}
@@ -166,18 +167,10 @@ function BRollCard({ view, b, onSeek, onRemove, runJob }: { view: ProjectView; b
         </ClickableCard>
         <StackItem size="fill">
           <VStack gap={2}>
-            <HStack gap={2} vAlign="center">
-              <Badge label={b.id} variant="cyan" />
-              <Text type="supporting" color="secondary">
-                {b.span?.out ? `${fmt(b.span.out[0])} – ${fmt(b.span.out[1])}` : "kesik bölgede"}
-              </Text>
-            </HStack>
+            <Text type="supporting" color="secondary">
+              {b.span?.out ? `${fmt(b.span.out[0])} – ${fmt(b.span.out[1])}` : "kesik bölgede"}
+            </Text>
             <TextArea label="Görsel tarifi" isLabelHidden rows={2} value={prompt} onChange={setPrompt} />
-            {b.attribution && (
-              <Text type="supporting" color="secondary" maxLines={1}>
-                {b.attribution}
-              </Text>
-            )}
             <HStack gap={1}>
               <Button label="Yeniden üret" size="sm" onClick={() => runJob(api.regen(view.info.id, b.id, prompt !== b.prompt ? prompt : undefined))} />
               <Button label="Sil" size="sm" variant="ghost" onClick={onRemove} />
@@ -220,15 +213,12 @@ export function StylePanel({
     <VStack gap={4} padding={4}>
       <VStack gap={2}>
         <Heading level={4}>Tema</Heading>
-        <Text type="supporting" color="secondary">
-          Altyazı ve animasyonlar birlikte değişir; animasyonlar arka planda yeniden üretilir.
-        </Text>
         <List density="compact" hasDividers={false}>
           {themes.map((t) => (
             <ListItem
               key={t.id}
               label={t.label}
-              description={<span className="keep-case">{`${t.font}${applying === t.id ? " · uygulanıyor…" : ""}`}</span>}
+              description={applying === t.id ? "uygulanıyor…" : undefined}
               isSelected={current === t.id}
               isDisabled={!!applying}
               onClick={async () => {
@@ -249,17 +239,6 @@ export function StylePanel({
         <CheckboxInput label="Altyazı açık" value={c.enabled} onChange={(v) => set("enabled", v)} />
         <VStack gap={3}>
           <Selector
-            label="Stil"
-            size="sm"
-            value={c.style}
-            onChange={(v) => set("style", v as Captions["style"])}
-            options={[
-              { value: "karaoke", label: "Karaoke" },
-              { value: "pop", label: "Pop" },
-              { value: "classic", label: "Klasik" },
-            ]}
-          />
-          <Selector
             label="Konum"
             size="sm"
             value={c.position}
@@ -270,16 +249,31 @@ export function StylePanel({
               { value: "top", label: "Üst" },
             ]}
           />
-          <div className="keep-case">
-          <Selector label="yazı tipi" size="sm" value={c.font} onChange={(v) => set("font", v)} options={FONTS.map((f) => ({ value: f, label: f }))} />
-          </div>
           <Slider label="Boyut" min={28} max={140} value={c.size} onChange={(v: number) => set("size", v)} valueDisplay="text" />
-          <Slider label="Kelime / satır" min={1} max={10} value={c.max_words} onChange={(v: number) => set("max_words", v)} valueDisplay="text" />
-          <Slider label="Kontur" min={0} max={12} value={c.outline} onChange={(v: number) => set("outline", v)} valueDisplay="text" />
           <ColorField label="Yazı rengi" value={c.primary} onChange={(v) => set("primary", v)} />
           <ColorField label="Vurgu rengi" value={c.highlight} onChange={(v) => set("highlight", v)} />
         </VStack>
+        <Collapsible defaultIsOpen={false} trigger={<Text color="secondary">Ayrıntılar</Text>}>
+          <VStack gap={3}>
+          <Selector
+            label="Stil"
+            size="sm"
+            value={c.style}
+            onChange={(v) => set("style", v as Captions["style"])}
+            options={[
+              { value: "karaoke", label: "Karaoke" },
+              { value: "pop", label: "Pop" },
+              { value: "classic", label: "Klasik" },
+            ]}
+          />
+          <div className="keep-case">
+          <Selector label="yazı tipi" size="sm" value={c.font} onChange={(v) => set("font", v)} options={FONTS.map((f) => ({ value: f, label: f }))} />
+          </div>
+          <Slider label="Kelime / satır" min={1} max={10} value={c.max_words} onChange={(v: number) => set("max_words", v)} valueDisplay="text" />
+          <Slider label="Kontur" min={0} max={12} value={c.outline} onChange={(v: number) => set("outline", v)} valueDisplay="text" />
         <CheckboxInput label="Büyük harf" value={c.uppercase} onChange={(v) => set("uppercase", v)} />
+          </VStack>
+        </Collapsible>
         <Button label="Uygula" width="100%" isDisabled={!dirty} onClick={() => onChange({ ...tl, captions: c }, "Altyazı stili değişti")} />
       </VStack>
     </VStack>
@@ -335,9 +329,6 @@ function QAView({ view, onSeek }: { view: ProjectView; onSeek?: (t: number) => v
           }}
         />
       </HStack>
-      <Text type="supporting" color="secondary">
-        {qa.metrics.motions} animasyon · {qa.metrics.brolls} b-roll · dakikada {qa.metrics.motions_per_min} animasyon
-      </Text>
       {qa.issues.length === 0 ? (
         <Text color="secondary">Sorun bulunmadı.</Text>
       ) : (
@@ -360,10 +351,8 @@ function QAView({ view, onSeek }: { view: ProjectView; onSeek?: (t: number) => v
 export function InfoPanel({ view, onUndo, onRedo, onSeek }: { view: ProjectView; onUndo: () => void; onRedo: () => void; onSeek?: (t: number) => void }) {
   const tl = view.timeline!;
   const m = tl.meta;
-  const [providers, setProviders] = useState<Record<string, string> | null>(null);
-  useEffect(() => {
-    api.providers().then(setProviders).catch(() => {});
-  }, []);
+  const [allVersions, setAllVersions] = useState(false);
+  const versions = [...view.history].reverse();
   const rep = view.report;
   const names: Record<string, string> = { silence: "Sessizlik", filler: "Dolgu (ııı/eee)", stutter: "Kekeleme", retake: "Tekrar çekim", unworded: "Anlamsız ses", trim: "Baş/son", manual: "Elle" };
   const attributions = [...new Set(view.items!.brolls.map((b) => b.attribution).filter(Boolean))];
@@ -391,9 +380,8 @@ export function InfoPanel({ view, onUndo, onRedo, onSeek }: { view: ProjectView;
           <Divider />
           <VStack gap={3}>
             {m.title && <Field label="Başlık" value={m.title} onCopy={copy} />}
-            {m.hook && <Field label="Hook" value={m.hook} onCopy={copy} />}
+            {m.hook && <Field label="Açılış cümlesi" value={m.hook} onCopy={copy} />}
             {m.description && <Field label="Açıklama" value={m.description + (m.hashtags.length ? "\n\n" + m.hashtags.join(" ") : "")} onCopy={copy} />}
-            {m.summary && <Field label="Özet" value={m.summary} onCopy={copy} />}
           </VStack>
         </>
       )}
@@ -417,21 +405,12 @@ export function InfoPanel({ view, onUndo, onRedo, onSeek }: { view: ProjectView;
           <Button label="Yinele" size="sm" variant="ghost" onClick={onRedo} />
         </HStack>
         <List density="compact" hasDividers={false}>
-          {[...view.history].reverse().map((h) => (
-            <ListItem key={h.version} label={`v${h.version}`} description={h.note} isSelected={h.current} />
+          {(allVersions ? versions : versions.filter((h, i) => i < 3 || h.current)).map((h) => (
+            <ListItem key={h.version} label={h.note || `Sürüm ${h.version}`} isSelected={h.current} />
           ))}
         </List>
+        {versions.length > 3 && <Button label={allVersions ? "Daha az göster" : `Tümünü gör (${versions.length})`} size="sm" variant="ghost" onClick={() => setAllVersions(!allVersions)} />}
       </VStack>
-      {providers && (
-        <VStack gap={1}>
-          <Heading level={5}>B-roll sağlayıcıları</Heading>
-          <HStack gap={1} wrap="wrap">
-            {Object.entries(providers).map(([k, v]) => (
-              <Badge key={k} label={`${k}: ${v}`} variant={v === "hazır" ? "success" : "warning"} />
-            ))}
-          </HStack>
-        </VStack>
-      )}
     </VStack>
   );
 }

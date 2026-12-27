@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
@@ -78,8 +77,8 @@ export function MotionPanel({
     <VStack gap={3} padding={4}>
       <VStack gap={2}>
         <SegmentedControl label="Görünüm" value={mode} onChange={setMode} size="sm" layout="fill">
-          <SegmentedControlItem value="list" label={`Videodakiler (${items.length})`} />
-          <SegmentedControlItem value="gallery" label={`Şablonlar (${templates.length})`} />
+          <SegmentedControlItem value="list" label="Videodakiler" />
+          <SegmentedControlItem value="gallery" label="Şablonlar" />
         </SegmentedControl>
         <Button label="Otomatik ekle" size="sm" icon={<Icon icon={SparklesIcon} />} isDisabled={busy} onClick={() => runJob(api.animate(view.info.id))} />
       </VStack>
@@ -87,11 +86,11 @@ export function MotionPanel({
       {mode === "gallery" ? (
         <Grid columns={2} gap={2}>
           {templates.map((t) => (
-            <TemplateCard key={t.id} t={t} outT={outT} onAdd={() => addAtCursor(t)} busy={busy} />
+            <TemplateCard key={t.id} t={t} onAdd={() => addAtCursor(t)} busy={busy} />
           ))}
         </Grid>
       ) : items.length === 0 ? (
-        <Text color="secondary">Henüz animasyon yok. "Otomatik ekle" konuşmadaki sayıları, süreçleri ve listeleri bulup uygun şablonları yerleştirir.</Text>
+        <Text color="secondary">Henüz animasyon yok.</Text>
       ) : (
         items.map((m) => <MotionCard key={m.id} view={view} m={m} onSeek={onSeek} onSave={saveParams} onRemove={() => remove(m)} busy={busy} />)
       )}
@@ -131,17 +130,14 @@ function MotionCard({
             ) : (
               <VStack padding={2}>
                 <Text type="supporting" color="secondary">
-                  render yok
+                  hazır değil
                 </Text>
               </VStack>
             )}
           </ClickableCard>
           <StackItem size="fill">
             <VStack gap={1}>
-              <HStack gap={2} vAlign="center">
-                <Text weight="semibold">{m.name}</Text>
-                <Badge label={m.layout === "full" ? "tam ekran" : "kart"} variant="neutral" />
-              </HStack>
+              <Text weight="semibold">{m.name}</Text>
               <Text type="supporting" color="secondary">
                 {m.span?.out ? `${fmt(m.span.out[0])} – ${fmt(m.span.out[1])}` : "kesik bölgede"}
               </Text>
@@ -158,7 +154,7 @@ function MotionCard({
           defaultIsOpen={false}
           trigger={
             <Text type="supporting" color="secondary">
-              Parametreleri düzenle
+              Düzenle
             </Text>
           }
         >
@@ -175,7 +171,7 @@ function MotionCard({
             />
             {err && <Banner status="error" title={err} />}
             <Button
-              label="Kaydet ve yeniden render et"
+              label="Kaydet"
               size="sm"
               isDisabled={!dirty || busy}
               onClick={async () => {
@@ -193,7 +189,7 @@ function MotionCard({
   );
 }
 
-function TemplateCard({ t, outT, onAdd, busy }: { t: MotionTemplate; outT: number; onAdd: () => void; busy: boolean }) {
+function TemplateCard({ t, onAdd, busy }: { t: MotionTemplate; onAdd: () => void; busy: boolean }) {
   const [webm, setWebm] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const preview = async () => {
@@ -213,7 +209,7 @@ function TemplateCard({ t, outT, onAdd, busy }: { t: MotionTemplate; outT: numbe
           <video src={webm} muted loop autoPlay playsInline className="aspect-[9/16] w-full rounded-md bg-black object-contain" />
         ) : (
           <Button
-            label={loading ? "Render ediliyor…" : "Önizle"}
+            label={loading ? "Hazırlanıyor…" : "Önizle"}
             size="sm"
             variant="ghost"
             icon={<Icon icon={PlayIcon} />}
@@ -222,10 +218,7 @@ function TemplateCard({ t, outT, onAdd, busy }: { t: MotionTemplate; outT: numbe
           />
         )}
         <Heading level={5}>{t.name}</Heading>
-        <Text type="supporting" color="secondary" maxLines={3}>
-          {t.description}
-        </Text>
-        <Button label={`${fmt(outT)} anına ekle`} size="sm" isDisabled={busy} onClick={onAdd} />
+        <Button label="Ekle" size="sm" isDisabled={busy} onClick={onAdd} />
       </VStack>
     </Card>
   );
@@ -234,9 +227,10 @@ function TemplateCard({ t, outT, onAdd, busy }: { t: MotionTemplate; outT: numbe
 function summary(p: Record<string, any>): string {
   const parts: string[] = [];
   for (const [k, v] of Object.entries(p)) {
-    if (k === "position" || k.endsWith("_svg")) continue;
+    if (k === "position" || k === "variant" || k === "icon" || k.endsWith("_svg")) continue;
+    if (typeof v === "string" && /^[a-z0-9-]+:[a-z0-9-]+$/.test(v)) continue; // ikon kodu
     if (Array.isArray(v)) parts.push(v.map((x) => (typeof x === "object" ? (x.label ?? x.text ?? x.when) : x)).join(" · "));
     else if (typeof v !== "object") parts.push(String(v));
   }
-  return parts.join(" | ");
+  return parts.join(" · ");
 }

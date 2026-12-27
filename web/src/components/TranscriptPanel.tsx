@@ -129,7 +129,7 @@ export function TranscriptPanel({ view, srcT, onSeekSrc, onCut, onFix }: Props) 
       <div className="tools">
         <SegmentedControl label="Görünüm" value={mode} onChange={setMode} size="sm" layout="fill">
           <SegmentedControlItem value="text" label="Metin" />
-          <SegmentedControlItem value="cuts" label={`Kesimler (${reviewable.length})`} />
+          <SegmentedControlItem value="cuts" label="Kesimler" />
         </SegmentedControl>
         {mode === "text" && (
           <HStack gap={1}>
@@ -159,9 +159,6 @@ export function TranscriptPanel({ view, srcT, onSeekSrc, onCut, onFix }: Props) 
       )}
       {mode === "cuts" ? (
         <VStack gap={2} padding={4} isScrollable>
-          <Text type="supporting" color="secondary">
-            Uygulamanın kestiği yerler. Tıklayınca o ana gider; yanlış kesildiyse "Geri al" ile videoya geri döner. Sessizlik kesimleri listelenmez.
-          </Text>
           {reviewable.length === 0 ? (
             <Text color="secondary">Konuşmadan kesilen yer yok.</Text>
           ) : (
@@ -200,7 +197,7 @@ export function TranscriptPanel({ view, srcT, onSeekSrc, onCut, onFix }: Props) 
       ) : (
         <VStack gap={3} padding={4} isScrollable>
           <Text type="supporting" color="secondary">
-            Tıkla: git · Çift tıkla: yazımı düzelt · Shift: aralık seç · Ctrl: çoklu seç · üstü çizili: kesildi
+            Çift tıkla: düzelt · Shift: aralık seç
           </Text>
           {tr.sentences.map((s) => (
             <Text key={s.id} as="p" className="keep-case">

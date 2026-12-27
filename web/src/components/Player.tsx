@@ -1,4 +1,3 @@
-import { PlayIcon } from "@heroicons/react/24/solid";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { media, ProjectView, Word } from "../api";
 import { TimeMap } from "../timemap";
@@ -14,6 +13,7 @@ interface Props {
   tm: TimeMap;
   renderName: string | null; // doluysa render edilmiş dosyayı oynatır
   onTime: (outT: number, srcT: number) => void;
+  onPlaying: (playing: boolean) => void;
 }
 
 type OutWord = Word & { os: number; oe: number };
@@ -79,10 +79,13 @@ function captionGroups(words: Word[], tm: TimeMap, maxWords: number, maxChars: n
 
 const trUpper = (s: string) => s.replace(/i/g, "İ").replace(/ı/g, "I").toUpperCase();
 
-export const Player = forwardRef<PlayerHandle, Props>(function Player({ view, tm, renderName, onTime }, ref) {
+export const Player = forwardRef<PlayerHandle, Props>(function Player({ view, tm, renderName, onTime, onPlaying }, ref) {
   const video = useRef<HTMLVideoElement>(null);
   const [srcT, setSrcT] = useState(0);
   const [playing, setPlaying] = useState(false);
+  useEffect(() => onPlaying(playing), [playing, onPlaying]);
+  // başka video seçilince oynatıcı durmuş olarak başlar
+  useEffect(() => setPlaying(false), [renderName, view.info.id]);
   const tl = view.timeline!;
   const editMode = !renderName;
   const outT = editMode ? tm.toOut(srcT) ?? 0 : srcT;
@@ -243,18 +246,6 @@ export const Player = forwardRef<PlayerHandle, Props>(function Player({ view, tm
               );
             })}
           </div>
-        )}
-        {!playing && (
-          <button
-            onClick={() => video.current?.play()}
-            className="play"
-            aria-label="Oynat"
-          >
-            <PlayIcon aria-hidden="true" />
-          </button>
-        )}
-        {renderName && (
-          <div className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">Render: {renderName}</div>
         )}
       </div>
     </div>

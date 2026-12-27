@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -22,21 +21,13 @@ const VISUAL: Record<string, [typeof UserIcon, string]> = {
 };
 
 /** Senaristin çıkardığı özet ve sahne planı. */
-function ScriptView({ s, brief }: { s: Senaryo; brief: Record<string, any> | null }) {
+function ScriptView({ s }: { s: Senaryo }) {
   const br = s.script?.brief ?? {};
   const beats = s.script?.beats ?? [];
-  const tags = brief?.tone ? [brief.tone, `tempo: ${brief.pacing}`, `müzik: ${brief.music_mood}`] : [];
   return (
     <VStack gap={3}>
       <Heading level={4}>Senaryo</Heading>
       {br.logline && <Text className="keep-case">{br.logline}</Text>}
-      {tags.length > 0 && (
-        <HStack gap={1} wrap="wrap">
-          {tags.map((t) => (
-            <Badge key={t} label={t} variant="neutral" />
-          ))}
-        </HStack>
-      )}
       {beats.length > 0 && (
         <List density="compact" hasDividers>
           {beats.map((b) => {
@@ -46,7 +37,7 @@ function ScriptView({ s, brief }: { s: Senaryo; brief: Record<string, any> | nul
                 key={b.slot}
                 startContent={<Icon icon={icon} color="secondary" />}
                 label={b.idea ? <span className="keep-case">{b.idea}</span> : kind}
-                description={[kind, b.purpose, b.template].filter(Boolean).join(" · ")}
+                description={b.idea ? kind : undefined}
               />
             );
           })}
@@ -68,7 +59,6 @@ export function DirectorPanel({
 }) {
   const [cfg, setCfg] = useState<AgentsConfig | null>(null);
   const [style, setStyle] = useState("");
-  const [brief, setBrief] = useState<Record<string, any> | null>(null);
   const [script, setScript] = useState<Senaryo | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -80,7 +70,6 @@ export function DirectorPanel({
     });
   }, []);
   useEffect(() => {
-    api.brief(view.info.id).then(setBrief).catch(() => setBrief(null));
     api.senaryo(view.info.id).then(setScript).catch(() => setScript(null));
   }, [view.info.id, view.info.current_version]);
 
@@ -114,16 +103,16 @@ export function DirectorPanel({
           ))}
         </HStack>
         <TextArea label="Talimat" isLabelHidden rows={4} value={style} onChange={setStyle} placeholder="Nasıl bir video istiyorsun? Ton, tempo, görsel dil…" />
-        <Button label="Senaryoyu yeniden yaz ve kurgula" width="100%" isDisabled={busy || !style.trim()} onClick={() => runJob(api.direct(view.info.id, style))} />
+        <Button label="Baştan kurgula" width="100%" isDisabled={busy} onClick={() => runJob(api.direct(view.info.id, style.trim() || null))} />
         <Text type="supporting" color="secondary">
-          10-20 dk sürer · önceki hali Bilgi → Geri al ile döner
+          10-20 dk sürer
         </Text>
       </VStack>
 
       {script && (script.script || script.profile?.llm) && (
         <>
           <Divider />
-          <ScriptView s={script} brief={brief} />
+          <ScriptView s={script} />
         </>
       )}
 

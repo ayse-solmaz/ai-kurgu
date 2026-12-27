@@ -12,12 +12,16 @@ const out = path.join(desktop, "build-backend");
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
+// Kullanıcının kendi verisi pakete girmez: kesim ölçüm notları, ikon arama geçmişi, eklediği klip ve müzikler
+const PRIVATE = [/^scripts\/cut_[^/]*\.json$/, /^assets\/icons\/_search\.txt$/, /^assets\/greenscreen\/(?!\.gitkeep$)/, /^assets\/music\/(?!README\.md$)/];
+const isPrivate = (p) => PRIVATE.some((re) => re.test(path.relative(root, p).replace(/\\/g, "/")));
+
 const copy = (rel, dstRel = rel) => {
   const src = path.join(root, rel);
   if (!fs.existsSync(src)) throw new Error(`Eksik: ${rel}`);
   fs.cpSync(src, path.join(out, dstRel), {
     recursive: true,
-    filter: (p) => !/__pycache__|\.pyc$/.test(p),
+    filter: (p) => !/__pycache__|\.pyc$/.test(p) && !isPrivate(p),
   });
 };
 

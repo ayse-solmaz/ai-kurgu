@@ -22,6 +22,7 @@ export function TimelineView({ view, tm, outT, onSeek, onSelect }: Props) {
   const D = Math.max(tm.duration, 0.1);
   const pct = (t: number) => `${(t / D) * 100}%`;
   const items = view.items!;
+  const tracks = TRACKS.filter((t) => (items[t.key] as any[])?.some((it) => it.span?.out)); // boş satır gösterme
 
   const seekFromEvent = (e: React.MouseEvent) => {
     const r = box.current!.getBoundingClientRect();
@@ -48,7 +49,7 @@ export function TimelineView({ view, tm, outT, onSeek, onSelect }: Props) {
         <div className="flex">
           <div className="w-[84px] shrink-0 space-y-1.5 text-xs text-muted">
             <div className="h-5 leading-5">Konuşma</div>
-            {TRACKS.map((t) => (
+            {tracks.map((t) => (
               <div key={t.key} className="h-5 leading-5">
                 {t.label}
               </div>
@@ -64,7 +65,7 @@ export function TimelineView({ view, tm, outT, onSeek, onSelect }: Props) {
                 <div key={c} className="absolute top-0 h-full w-px bg-cut/80" style={{ left: pct(c) }} title="kesim" />
               ))}
             </div>
-            {TRACKS.map((track) => (
+            {tracks.map((track) => (
               <div key={track.key} className="track">
                 {(items[track.key] as any[]).map((it) =>
                   it.span?.out ? (
@@ -81,9 +82,7 @@ export function TimelineView({ view, tm, outT, onSeek, onSelect }: Props) {
                       data-empty={it.asset === null && track.key === "brolls" ? "" : undefined}
                       style={{ left: pct(it.span.out[0]), width: `max(6px, ${pct(it.span.out[1] - it.span.out[0])})` }}
                     >
-                      <span>
-                        {it.id} {it.text ?? it.name ?? ""}
-                      </span>
+                      {(it.span.out[1] - it.span.out[0]) / D > 0.12 && <span>{it.text ?? it.name ?? ""}</span>}
                     </div>
                   ) : null,
                 )}

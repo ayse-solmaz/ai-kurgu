@@ -3,7 +3,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from kurgu.agent.animator import content_reason, shortened, spoken_share
+from kurgu.agent.animator import _has_numbers, content_reason, number_word, shortened, spoken_forms, spoken_share
 from kurgu.generate import motion_gfx as mg
 
 T = mg.list_templates()
@@ -34,6 +34,15 @@ def test_spoken_share_ignores_suffixes():
     assert spoken_share(["Çekirdek öğütme"], COFFEE, 0) == 1.0
 
 
+def test_spoken_share_knows_vowel_drop():
+    assert spoken_share(["Şehir"], talk("Şehrimiz çok kalabalık."), 0) == 1.0
+
+
+def test_bare_question_is_rejected():
+    assert "soru" in content_reason(T["word_slam"], {"words": ["Kahve", "mi"]}, COFFEE, 0)
+    assert content_reason(T["word_slam"], {"words": ["Taze", "kahve", "mi?"]}, COFFEE, 0) is None
+
+
 def test_timeline_needs_a_time():
     pts = lambda *w: {"title": "Kahve", "points": [{"when": x, "text": "Taze kahve"} for x in w]}
     assert "zaman yok" in content_reason(T["timeline"], pts("Çekirdek", "Fincan"), COFFEE, 0)
@@ -58,3 +67,23 @@ def test_look_problems_are_read_back(tmp_path):
     assert mg.look_problems(mov) == []
     mov.with_suffix(".json").write_text('{"problems": ["ikon yok"]}', encoding="utf-8")
     assert mg.look_problems(mov) == ["ikon yok"]
+
+
+def test_spoken_thousands_match_the_written_number():
+    assert _has_numbers("Yılda 300 binden fazla fincan", [300000])
+    assert not _has_numbers("Yılda 300 fincan", [300000])
+
+
+def test_number_card_starts_at_the_number():
+    tr = NS(words=[NS(text=t) for t in "Yılda tam 300 binden fazla fincan".split()])
+    assert number_word(tr, list(range(6)), 300000) == 2
+    assert number_word(tr, list(range(6)), 7) is None
+
+
+def test_emphasis_keeps_spoken_suffixes():
+    s = talk("Kahvenin sırrı tazeliğinde saklı.")
+    assert spoken_forms(["Kahve", "sırrı", "tazelik"], s, 0) == ["Kahvenin", "sırrı", "tazelik"]
+
+
+def test_generic_icon_label_is_rejected():
+    assert content_reason(T["icon_pop"], {"icon": "coffee", "label": "Kahve Özellikleri"}, COFFEE, 0)

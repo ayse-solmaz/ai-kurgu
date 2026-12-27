@@ -146,7 +146,15 @@ def _num_variants(v) -> list[str]:
     except (TypeError, ValueError):
         return []
     if f.is_integer():
-        return [str(int(f))]
+        n = int(f)
+        out = [str(n)]
+        if abs(n) >= 1000:
+            out.append(f"{n:,}".replace(",", "."))  # 300.000
+        for size, name in ((10**9, "milyar"), (10**6, "milyon"), (10**3, "bin")):  # "300 bin"
+            if n and n % size == 0:
+                out.append(f"{n // size} {name}")
+                break
+        return out
     s = f"{f:g}"
     return [s, s.replace(".", ",")]
 
@@ -157,6 +165,31 @@ def _has_numbers(text: str, nums: list) -> bool:
         if vs and not any(re.search(rf"(?<![\d.,]){re.escape(v)}(?![\d])", text) for v in vs):
             return False
     return True
+
+
+def number_word(tr: Transcript, word_ids: list[int], value) -> int | None:
+    """Sayının söylendiği kelime: sayı kartı sayı duyulmadan önce belirmez."""
+    for n, i in enumerate(word_ids):
+        if any(c.isdigit() for c in tr.words[i].text) and \
+                _has_numbers(" ".join(tr.words[j].text.strip() for j in word_ids[n:n + 2]), [value]):
+            return i
+    return None
+
+
+def spoken_forms(words: list, sents: list, sentence_id: int) -> list:
+    """Vurgu kartında düşen ekleri geri koyar: "Kahve keyfin" değil, konuşulduğu gibi "Kahvenin keyfi".
+    Son kelimeye dokunulmaz; kart o hâliyle bitiyor."""
+    i = next((n for n, s in enumerate(sents) if s.id == sentence_id), 0)
+    said = [w for s in sents[max(0, i - 1):i + 2] for w in _words(s.text)]
+
+    def fix(w: str) -> str:
+        k = " ".join(_words(w))
+        if len(k) < 4 or " " in k or k in said:
+            return w
+        full = next((x for x in said if x.startswith(k)), None)
+        return w + full[len(k):] if full else w
+
+    return [fix(w) if isinstance(w, str) else w for w in words[:-1]] + words[-1:]
 
 
 def ground_pick(pick: MotionPick, tpl, sents: list, tpls: dict) -> tuple[MotionPick | None, str]:
@@ -342,7 +375,9 @@ def spoken_share(texts: list[str], sents: list, sentence_id: int, before: int = 
     said = {_stem(w) for s in sents[max(0, i - before):i + after + 1] for w in _words(s.text)}
     # ortak kök: "öğütme" ~ "öğütün", "kedi" ~ "kediler"
     ok = lambda k: any(k == w or len(k) >= 3 and w.startswith(k) or len(w) >= 4 and k[:4] == w[:4] for w in said)
-    return sum(ok(k) for k in keys) / len(keys)
+    # ünlü düşmesi: "şehir" ~ "şehrin"
+    drop = lambda k: k[:-2] + k[-1] if re.fullmatch(r"\w+[^aeıioöuü][ıiuü][^aeıioöuü]", k) else k
+    return sum(ok(k) or (drop(k) != k and any(w.startswith(drop(k)) for w in said)) for k in keys) / len(keys)
 
 
 def content_reason(tpl, params: dict, sents: list, sentence_id: int) -> str | None:
@@ -352,6 +387,8 @@ def content_reason(tpl, params: dict, sents: list, sentence_id: int) -> str | No
         w = _words(text)
         if not w or w[-1] in _OPEN_END:
             return "word_slam: vurgu yarım kalıyor, tek başına anlamlı 2-5 kelime seç"
+        if w[-1] in {"mi", "mı", "mu", "mü"} and len(w) < 3:
+            return "word_slam: soru tek başına anlaşılmıyor, tam bir soru ya da sonucu yaz"
         if len(w) > 6:
             return "word_slam: çok uzun, en vurucu 2-5 kelimeyi seç"
         if all(x in _OPEN_END or len(x) < 3 for x in w):
@@ -368,7 +405,7 @@ def content_reason(tpl, params: dict, sents: list, sentence_id: int) -> str | No
                 texts += [str(it[k]) for k in ("when", "label", "text") if it.get(k)] if isinstance(it, dict) else [str(it)]
     full = tpl.layout == "full" or tpl.id == "bullet_list"  # uzun anlatımlar daha çok cümleye yayılır
     share = spoken_share(texts, sents, sentence_id, 3 if full else 2, 10 if full else 4)
-    if share < 0.5:
+    if share < 0.5 or tpl.id == "icon_pop" and share <= 0.5:  # kısa etikette tek ortak kelime yetmez
         return (f"{tpl.id}: karttaki kelimelerin yalnızca %{share * 100:.0f}'i o sırada söyleniyor; "
                 "konuşmacının kendi kelimelerini kullan")
     return None
@@ -564,10 +601,12 @@ def place_picks(tl: Timeline, tr: Transcript, sents: list, picks_in: list[Motion
             continue
         raw = dict(pick.params or {})
         if isinstance(raw.get("words"), list):  # "Sorun şuydu." -> ekranda noktalama yok
-            raw["words"] = [w.strip().rstrip(".,;:!?") if isinstance(w, str) else w for w in raw["words"]]
+            raw["words"] = spoken_forms([w.strip().rstrip(".,;:!") if isinstance(w, str) else w for w in raw["words"]], sents, s.id)
         if tpl.id == "big_number" and re.search(r"[A-Za-zÇĞİÖŞÜçğıöşü]", str(raw.get("prefix", ""))):
             # model birimi öne koymuş ("milyon" + 5): birim sona taşınır -> "5 milyon ağaç"
             raw["suffix"] = f" {raw.pop('prefix')} {raw.get('suffix', '')}".rstrip()
+        if tpl.id == "big_number" and str(raw.get("suffix") or "").strip() == "%":
+            raw["prefix"], raw["suffix"] = "%", ""  # Türkçede yüzde işareti sayıdan önce gelir
         try:
             params = validate_params(tpl, raw)
         except MotionError as e:
@@ -595,6 +634,9 @@ def place_picks(tl: Timeline, tr: Transcript, sents: list, picks_in: list[Motion
             if hit[0].id != s.id and report is not None:
                 report.setdefault("reanchored", []).append(f"{tpl.id}: cümle {s.id} -> {hit[0].id}")
             s, ws = hit
+        if tpl.id in ("big_number", "gauge"):
+            at = number_word(tr, s.word_ids, params.get("value"))
+            ws = ws if at is None else at
         item = MotionItem(id=tl.next_id("m"), anchor=Anchor(word_start=ws, word_end=ws), template=tpl.id,
                           params=params, layout=tpl.layout)
         span = motion_span(item, tl, words, tm)
